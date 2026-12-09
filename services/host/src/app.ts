@@ -212,7 +212,7 @@ export interface RuntimeRoleGate {
  * request that started it, on a safe role. Still unknown after that (the database not reachable), or found unsafe (the
  * process is on its way out): 503, saying why. Health and readiness are outside this, and say why too.
  */
-export function runtimeRoleGate(gate: RuntimeRoleGate, waitMs = 5_000): MiddlewareHandler {
+export function runtimeRoleGate(gate: RuntimeRoleGate, waitMs = 15_000): MiddlewareHandler {
   return async (c, next) => {
     if (gate.state() === 'unknown') {
       let timer: ReturnType<typeof setTimeout> | undefined;
