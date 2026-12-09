@@ -1,0 +1,416 @@
+import type { ReactNode } from 'react';
+import Link from 'next/link';
+import { API_ROUTES } from '@cog/contracts';
+import {
+  type ActionState,
+  AppliedFilters,
+  type Column,
+  ColumnControl,
+  Empty,
+  Icon,
+  KebabMenu,
+  ListCard,
+  ListPager,
+  ListTable,
+  ListToolbar,
+  load,
+  Money,
+  MoneyExact,
+  Notice,
+  PageHeader,
+  Pill,
+  Progress,
+  Refusal,
+  type Row,
+  Section,
+  Stat,
+  StatRow,
+  UnreachableState,
+} from '@cog/design-system';
+import { apiAsCaller } from '../../../../lib/api';
+import { terms } from '../../../../lib/terms';
+import { exportHref } from '../../../../lib/export';
+import { mayExportLists, myEntitlements } from '../../../../lib/may-export';
+import { applied, listAddress, pageSizeOf, withView } from '../../../../lib/lists';
+import { pageLinks, pageState } from '../../../../lib/paging';
+import { rememberColumns } from '../../../actions/preferences';
+import { ViewsMenu } from '../../../_components/views-menu';
+import { NewProjectForm } from '../form';
+import { VariationChooser } from '../variation-chooser';
+import { isReadOnly } from '../[projectId]/header';
+import { healthLabel, healthTone, projectStateLabel } from '../vocabulary';
+
+export const metadata = { title: 'Projects · Construct-O-Genie' };
+export const dynamic = 'force-dynamic';
+
+/**
+ * Projects — `docs/design/06-projects.html`, "the list, ordered against
+ * contract in one column". The chooser itself, so it is never drawn inside a
+ * project.
+ *
+ * *See which project is over its contract before the next order makes it worse.*
+ *
+ * Every figure is the server's: the health and the ordered share come from
+ * the rollup (`/rollups/projects`), computed over every project, never over
+ * the page on screen — a screen must not compare `committed` against
+ * `contractValue` itself, which is the mistake `ProjectsSidebar.js:10` makes
+ * (PROJ-01). The state tabs and the search are the address (`?state=`,
+ * `?q=`), answered by the server; the empty query is All, the design's own
+ * default. **No Health filter and no sort control:** health and the ordered
+ * share are the rollup's, computed over every project, and the list read
+ * takes neither as a parameter — a screen that narrowed or reordered the
+ * page it was sent would be doing the thing `13-decisions` names as the
+ * defect that looks like a feature. Recorded, not faked.
+ */
+const LIST = 'projects';
+const BASE = '/projects';
+const FILTER_KEYS = ['state', 'q'] as const;
+const VALUE = 'See which project is over its contract before the next order makes it worse.';
+
+// The design's default sample is the "All" tab, so the empty query string means All.
+const STATE_TABS = [
+  { value: 'in_progress', label: 'In progress' },
+  { value: 'won', label: 'Won' },
+  { value: 'handed_over', label: 'Handed over' },
+  // every state the server holds has a tab, so a lead, a lost bid and a closed job can each be listed (CF-PRJ-29)
+  { value: 'lead', label: 'Lead' },
+  { value: 'lost', label: 'Lost' },
+  { value: 'closed', label: 'Closed' },
+  { value: '', label: 'All' },
+] as const;
+
+// The list sits in a route group of its own, with its loading boundary beside it: a `loading.tsx` beside a page is a
+// boundary around every page below it too, so `projects/loading.tsx` drew "All projects" while any project's page loaded
+// (CF-RG-36). Here it wraps the list alone; `[projectId]/loading.tsx` is a project page's own.
+/**
+ * What the All tab says when a saved view has a state of its own. Silence in the address lets the view fill it in, so
+ * clearing the view's state needs a word in the address (CF-RG-22).
+ */
+const ALL = 'all';
+
+const COLUMNS: readonly Column[] = [
+  { key: 'project', label: 'Project', p: 1 },
+  { key: 'health', label: 'Health', p: 2 },
+  { key: 'contract', label: 'Contract', p: 3, num: true },
+  { key: 'ordered', label: 'Ordered so far', p: 2, num: true },
+  { key: 'share', label: 'Ordered against contract', p: 2, num: true },
+  { key: 'margin', label: 'Margin at risk', p: 3, num: true },
+];
+
+export default async function ProjectsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }): Promise<ReactNode> {
+  const raw = await searchParams;
+  const client = await apiAsCaller();
+  const t = await terms();
+
+  const viewId = raw['view'] ?? null;
+  const views = await load(client, API_ROUTES.savedViews, { query: { list: LIST } });
+  const view = viewId === null || views.kind !== 'ok' ? null : (views.data.items.find((v) => v.id === viewId) ?? null);
+  const params = withView(raw, view?.criteria ?? null);
+
+  const stateAsked = params['state'] ?? '';
+  const activeTab = STATE_TABS.find((t) => t.value === (stateAsked === ALL ? '' : stateAsked)) ?? STATE_TABS[6];
+  const q = (params['q'] ?? '').trim();
+  const anyFilter = activeTab.value !== '' || q !== '';
+  const limit = pageSizeOf(params);
+  const paging = pageState(params, '', limit);
+
+  // "New variation" from the firm level: the projects one can still be raised on (CF-CRM-13)
+  const choosing = params['new'] === 'variation';
+  const [projects, everyProject, inProgress, prefs, me, forVariation] = await Promise.all([
+    load(client, API_ROUTES.listProjects, { query: { ...paging.query, ...(activeTab.value === '' ? {} : { state: activeTab.value }), ...(q === '' ? {} : { q }) } }),
+    anyFilter ? load(client, API_ROUTES.listProjects, { query: { limit: '1' } }) : null,
+    load(client, API_ROUTES.listProjects, { query: { state: 'in_progress', limit: '1' } }),
+    load(client, API_ROUTES.preferences, {}),
+    // the grants the shell layout already read, shared through `cache`
+    myEntitlements(),
+    choosing ? load(client, API_ROUTES.listProjects, { query: { limit: '200' } }) : null,
+  ]);
+  // creating a project answers to the Projects module (`route-grants.ts`); a role that reaches this list through a
+  // project section (N-03) is not offered it
+  const mayCreate = me.kind === 'ok' && me.data.modules.includes('projects');
+  const onlyOwnProjects = me.kind === 'ok' && !me.data.actions.includes('see_all_projects');
+  const { hrefFor, perPageHrefs, clearAll, criteria } = listAddress(BASE, params, FILTER_KEYS);
+
+  if (projects.kind === 'unreachable') return <UnreachableState />;
+
+  // the projects a variation can still be raised on: a project no longer worked takes none (`isReadOnly`, the header's own rule)
+  const variationProjects =
+    forVariation?.kind === 'ok' ? forVariation.data.items.filter((p) => !isReadOnly(p)).map((p) => [p.id, `${p.code} — ${p.name}`] as const) : [];
+  const mayShare = me.kind === 'ok' && me.data.actions.includes('manage_settings');
+  // the view's own columns when it chose some (CF-CRM-10), else the person's
+  const chosen = view?.columns ?? (prefs.kind === 'ok' ? (prefs.data.columns[LIST] ?? null) : null);
+  const columns = COLUMNS.filter((c) => c.p === 1 || chosen === null || chosen.includes(c.key));
+  const chips = applied(hrefFor, [{ key: 'q', label: 'Search', value: q }]);
+
+  // a tab's address names the view first, then the tab's state: the view is what the page is, the state is its tab
+  const tabHref = (state: string | undefined): string => {
+    const at = new URL(hrefFor({ state }), 'http://cog.invalid');
+    const view = at.searchParams.get('view');
+    if (view === null) return `${at.pathname}${at.search}`;
+    const rest = new URLSearchParams({ view });
+    for (const [key, value] of at.searchParams) if (key !== 'view') rest.append(key, value);
+    return `${at.pathname}?${rest.toString()}`;
+  };
+  const tabs = (
+    <nav className="subtabs" aria-label="Views">
+      {STATE_TABS.map((tab) => (
+        <a key={tab.value} href={tabHref( tab.value === '' ? (view?.criteria['state'] === undefined ? undefined : ALL) : tab.value)} {...(tab.value === activeTab.value ? { 'aria-current': 'page' as const } : {})}>
+          {tab.label}
+        </a>
+      ))}
+    </nav>
+  );
+
+  // the rollup's figures for the projects on this page — health, ordered share, margin at risk
+  const ids = projects.kind === 'ok' ? projects.data.items.map((p) => p.id).join(',') : '';
+  const rollup = projects.kind === 'ok' ? await load(client, API_ROUTES.projectRollup, { query: ids === '' ? { limit: '1' } : { ids } }) : null;
+  const figuresOf = new Map(rollup !== null && rollup.kind === 'ok' ? rollup.data.items.map((p) => [p.id, p]) : []);
+  const inProgressCount = inProgress.kind === 'ok' ? inProgress.data.count : 0;
+  const totalCount = everyProject !== null && everyProject.kind === 'ok' ? everyProject.data.count : projects.kind === 'ok' ? projects.data.count : 0;
+
+  const header = (
+    <PageHeader
+      crumbs={[{ href: '/projects', label: 'Projects' }]}
+      title={
+        views.kind === 'ok' ? (
+          <ViewsMenu listKey={LIST} base={BASE} views={views.data.items} currentViewId={view?.id ?? null} defaultName="All projects" criteria={criteria} columns={chosen} mayShare={mayShare} />
+        ) : (
+          'All projects'
+        )
+      }
+      help={VALUE}
+      sub={
+        projects.kind === 'ok' ? (
+          <>
+            {totalCount} {totalCount === 1 ? 'project' : 'projects'} · {inProgressCount} in progress
+            {rollup !== null && rollup.kind === 'ok' ? (
+              <>
+                {' · '}
+                <Money wire={rollup.data.orderedSoFar} /> ordered so far
+              </>
+            ) : null}
+          </>
+        ) : undefined
+      }
+      more={<KebabMenu sortHrefs={[]} exportHref={(await mayExportLists()) ? exportHref('projects', { ...params, state: activeTab.value }, ['state', 'q']) : undefined} refreshHref={hrefFor({})} />}
+      primary={
+        mayCreate ? (
+          <Link className="btn primary" href={`${hrefFor({ new: '1' })}#new-project`}>
+            <Icon name="plus" />
+            New project
+          </Link>
+        ) : undefined
+      }
+      tabs={tabs}
+    />
+  );
+
+  if (projects.kind === 'refused') {
+    return (
+      <>
+        {header}
+        <ListCard label="Projects">
+          <div className="card-b">
+            <Refusal error={projects.error} />
+          </div>
+        </ListCard>
+      </>
+    );
+  }
+  const links = pageLinks(paging, projects.data, hrefFor, limit);
+  // one filter on: the tab alone, or the search alone
+  const oneFilter = (activeTab.value === '') !== (q === '');
+  const atRiskPct = rollup !== null && rollup.kind === 'ok' ? rollup.data.threshold.atRiskPct : null;
+
+  // the server's order — newest first; the rollup's figures joined by id
+  const rows: Row[] = projects.data.items.map((p) => {
+    const figures = figuresOf.get(p.id);
+    const pct = figures?.orderedPct ?? null;
+    return {
+      key: p.id,
+      href: `/projects/${p.id}`,
+      selectLabel: p.code,
+      cells: [
+        <span key="p">
+          <Link href={`/projects/${p.id}`}>{p.code}</Link>
+          <span className="sub">
+            {p.name} ·{' '}
+            {p.clientId ? (
+              <Link href={`/clients/${p.clientId}`}>{p.clientName}</Link>
+            ) : (
+              p.clientName
+            )}
+          </span>
+        </span>,
+        figures === undefined ? (
+          <span key="h" className="muted">
+            Not read
+          </span>
+        ) : (
+          <Pill key="h" tone={healthTone(figures.health)}>
+            {healthLabel(figures.health)}
+          </Pill>
+        ),
+        p.contractValue === null ? (
+          <span key="c" className="muted" title="No contract value yet">
+            —
+          </span>
+        ) : (
+          <MoneyExact key="c" wire={p.contractValue} />
+        ),
+        <MoneyExact key="o" wire={figures?.committed ?? '0'} />,
+        pct === null ? (
+          <span key="s" className="muted" title="No contract value is recorded, so nothing to order against">
+            —
+          </span>
+        ) : (
+          <span key="s" className="prog-cell">
+            <Progress pct={pct} low={atRiskPct !== null && pct > 100} />
+            <small>{pct}%</small>
+          </span>
+        ),
+        figures === undefined || figures.margin.status === 'no-boq' || figures.margin.atRisk === null ? (
+          <span key="m" className="muted" title={`No ${t.boq}, so no cost budget to measure approved orders against`}>
+            —
+          </span>
+        ) : (
+          <span key="m">
+            <MoneyExact wire={figures.margin.atRisk} />
+            {figures.margin.status === 'partial' ? <span className="sub num">partial · {figures.margin.unpricedLines} unpriced</span> : null}
+          </span>
+        ),
+      ],
+      detail: (
+        <>
+          {projectStateLabel(p.state)}
+          {figures === undefined ? '' : ` · ${healthLabel(figures.health)}`}
+        </>
+      ),
+    };
+  });
+
+  const toolbar = (
+    <ListToolbar
+      formAction={BASE}
+      search={{ name: 'q', placeholder: 'Code, project or client', value: params['q'] ?? '', label: 'Code, project or client' }}
+      // All under a saved view that has a state of its own is `state=all`: without it the search comes back with the view's state (CF-RG-22)
+      hidden={{ ...(activeTab.value === '' ? (stateAsked === ALL ? { state: ALL } : {}) : { state: activeTab.value }), ...(viewId === null ? {} : { view: viewId }) }}
+      columns={<ColumnControl listKey={LIST} columns={COLUMNS.map((c) => ({ key: c.key, label: c.label, locked: c.p === 1 }))} chosen={chosen} action={chooseColumns} />}
+      exportHref={(await mayExportLists()) ? exportHref('projects', { ...params, state: activeTab.value }, ['state', 'q']) : undefined}
+    />
+  );
+
+  const body =
+    totalCount === 0 ? (
+      <Empty
+        illustration="projects"
+        title={onlyOwnProjects ? 'You are on no project yet' : 'No projects yet'}
+        action={
+          mayCreate ? (
+            <Link className="btn primary" href={`${hrefFor({ new: '1' })}#new-project`}>
+              <Icon name="plus" />
+              New project
+            </Link>
+          ) : undefined
+        }
+      >
+        {onlyOwnProjects
+          ? 'Your role reaches only the projects you are on. An administrator puts you on one from its Team page.'
+          : 'Create one to start recording a BOQ, orders and site activity against it — or hand a won lead over from Sales.'}
+      </Empty>
+    ) : rows.length === 0 ? (
+      <Empty
+        illustration="search"
+        variant="filtered"
+        title={`No project matches ${oneFilter ? 'this filter' : 'these filters'}`}
+        action={
+          <a className="btn primary" href={clearAll}>
+            {oneFilter ? 'Clear the filter' : 'Clear the filters'}
+          </a>
+        }
+      >
+        {[...(activeTab.value === '' ? [] : [`State ${activeTab.label}`]), ...chips.map((c) => `${c.label} ${c.value}`)].join(' · ')}. Widen it, or drop one.
+      </Empty>
+    ) : (
+      <ListTable label="Projects" columns={columns} rows={rows} />
+    );
+
+  return (
+    <>
+      {header}
+      <StatRow>
+        <Stat label="Total projects" value={String(totalCount)} />
+        <Stat label="In progress" value={String(inProgressCount)} />
+        <Stat
+          label="Ordered so far"
+          value={rollup !== null && rollup.kind === 'ok' ? <Money wire={rollup.data.orderedSoFar} /> : '—'}
+        />
+        <Stat
+          label="At risk threshold"
+          value={atRiskPct !== null ? `${atRiskPct}%` : '—'}
+        />
+      </StatRow>
+      <ListCard
+        label="Projects"
+        toolbar={totalCount === 0 ? undefined : toolbar}
+        applied={<AppliedFilters applied={chips} clearAllHref={clearAll} />}
+        pager={
+          totalCount === 0 ? undefined : (
+            <ListPager
+              from={links.shown.from}
+              to={links.shown.to}
+              total={projects.data.count}
+              unit="projects"
+              perPage={limit}
+              prevHref={links.prev}
+              nextHref={links.next}
+              perPageHrefs={perPageHrefs}
+              {...(anyFilter ? { filteredFrom: totalCount } : {})}
+            />
+          )
+        }
+      >
+        {body}
+      </ListCard>
+
+      {choosing ? (
+        <Section bare title="New variation">
+          <div className="card-b" id="raise">
+            <p className="muted">A variation is raised on a project. Which one?</p>
+            {forVariation === null || forVariation.kind !== 'ok' ? (
+              <Notice tone="bad" title="The projects could not be read">
+                Which projects can take a variation is not known, so none is offered. Reload to try again.
+              </Notice>
+            ) : variationProjects.length === 0 ? (
+              <Notice tone="info" title="No project can take a variation">
+                Every project here is handed over, closed or lost, and nothing more can be raised on one of those.
+              </Notice>
+            ) : (
+              <>
+                <VariationChooser projects={variationProjects} />
+                {forVariation.data.nextCursor === null ? null : (
+                  <p className="muted">Only the first {forVariation.data.items.length} projects are offered here. Open the project from the list to raise a variation on another.</p>
+                )}
+              </>
+            )}
+          </div>
+        </Section>
+      ) : null}
+
+      {params['new'] === '1' && mayCreate ? (
+        <Section bare title="New project">
+          <div className="card-b" id="new-project">
+            <NewProjectForm />
+          </div>
+        </Section>
+      ) : null}
+    </>
+  );
+}
+
+async function chooseColumns(_previous: ActionState, form: FormData): Promise<ActionState> {
+  'use server';
+  const reset = form.get('reset') === '1';
+  const columns = form.getAll('column').map(String);
+  return rememberColumns(LIST, reset ? null : columns, BASE);
+}

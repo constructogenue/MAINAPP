@@ -1,0 +1,25 @@
+# Ownership map: GitHub asks these owners to review a pull request that touches
+# the path (RPT-E-8).
+#
+# Every owner must resolve, or GitHub skips it. This repository belongs to a
+# user account, where only users resolve, so the @construct-o-genie/* teams this
+# file named before were all skipped and no review was ever asked for. When the
+# repository moves to an organisation, name its teams here.
+#
+# CODEOWNERS cannot require two reviewers: with several owners on a path, an
+# approval from any one of them satisfies it. Two reviewers on the three paths
+# below needs branch protection (or a ruleset) on `main` requiring code-owner
+# review and two approvals: a setting on GitHub, the owner's to switch on. GitHub
+# never counts an author's own approval, so with one owner that protection would
+# block every pull request until a second reviewer exists.
+
+*                       @TechnicalSmith
+
+# Contracts are load-bearing — every other package compiles against them.
+/packages/contracts/    @TechnicalSmith
+
+# The three things a single bad merge makes unrecoverable: two reviewers, once
+# protection asks for them.
+/services/*/src/infrastructure/migrations/  @TechnicalSmith
+# RLS policies are written in the migration that makes each table, so the line above covers them
+/.github/workflows/                         @TechnicalSmith

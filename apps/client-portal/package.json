@@ -1,0 +1,26 @@
+{
+  "name": "@cog/client-portal",
+  "version": "0.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev --turbopack --port 3003",
+    "build": "next build",
+    "start": "next start --port 3003",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@cog/contracts": "workspace:*",
+    "@cog/design-system": "workspace:*",
+    "@cog/money": "workspace:*",
+    "next": "16.4.3",
+    "react": "19.2.8",
+    "react-dom": "19.2.8"
+  },
+  "devDependencies": {
+    "@types/react": "19.2.18",
+    "@types/react-dom": "19.2.7",
+    "typescript": "^5.7.0",
+    "vitest": "5.0.0"
+  }
+}

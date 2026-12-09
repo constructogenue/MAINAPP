@@ -1,0 +1,49 @@
+# Build context hygiene. Without this, `COPY . .` in the build stages drags in
+# .git and node_modules — slow builds and a fatter image than necessary.
+
+node_modules
+**/node_modules
+.pnpm-store
+
+.git
+.github
+
+.next
+**/.next
+dist
+**/dist
+build
+coverage
+.turbo
+# The browser suite's output: reports, traces, and the no-API copies' build
+# directories (4.3 GB once, sent as build context to every image)
+.e2e
+e2e/results
+e2e/regression/results
+e2e/regression/report
+e2e/regression/.tenants.json
+e2e/regression/.stack-before.json
+e2e/report
+test-results
+playwright-report
+.vercel
+
+.env
+.env.*
+!.env.example
+
+*.sqlite
+*.sqlite-*
+*.db
+
+*.log
+.DS_Store
+Thumbs.db
+.idea
+.vscode
+
+# Never buildable, never needed in an image
+docker-compose.yml
+
+# services/host/tests/boundary.test.ts plants this for a moment: an image build beside it must not copy it (TOOLING-DEFECTS 34)
+**/__boundary_probe*

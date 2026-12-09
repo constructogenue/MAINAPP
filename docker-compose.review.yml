@@ -1,0 +1,86 @@
+# Review mode: the product as it runs, not as it is written.
+#
+#   pnpm review
+#
+# That is `scripts/review.mjs`: it builds the images below one at a time, starts
+# them over `docker-compose.yml` and seeds. The four apps come from their
+# production image — `next build`, then Next's standalone server — and the API
+# from its runtime image, the compiled services under plain node, no watcher. The
+# database, the seed, the ports and every other service are `docker-compose.yml`'s.
+# For reviewing, demos and the gate's browser step (TOOLING-DEFECTS 28).
+# `docker compose up -d` is the mode for writing code, and running it puts these
+# five services back on their dev servers.
+#
+# WHY A SECOND FILE AND NOT A PROFILE. A profile can only add services: one with
+# no profile always starts. So `docker compose --profile review up` would start
+# the dev servers as well, on the same ports. This file overrides the same five
+# services instead, so every name, port, address (`http://api:4000`) and
+# dependency stays as it is, and plain `docker compose up` does not change.
+# Anything run by hand against review mode needs both files, or compose reads the
+# five services as dev ones and recreates them:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.review.yml <command>
+#
+# NOTHING IS MOUNTED. The image is the build, and the `.:/app` bind mount would
+# hide it. So a source change reaches review mode only through a rebuild, which
+# `pnpm review` does, and a lost page (TOOLING-DEFECTS 21) cannot happen: every
+# route is compiled before the server starts.
+
+services:
+  api:
+    image: construct-o-genie-api:review
+    build:
+      target: runtime
+    volumes: !reset []
+    environment:
+      # The runtime image sets NODE_ENV=production, and the local sign-in
+      # (AUTH_PROVIDER=local, an email as the credential) refuses to boot there:
+      # `assertNotProduction`, on purpose. Review mode is this machine, synthetic
+      # data and no identity provider (M1/D6), so it keeps the local sign-in and
+      # says so here. The only other thing NODE_ENV=production does in the API is
+      # require TLS to the database (DATABASE_CA_CERT, RPT-E-4), which this
+      # stack's Postgres, on its own network, does not offer.
+      NODE_ENV: development
+
+  web:
+    image: construct-o-genie-web:review
+    build:
+      target: runtime
+      args:
+        APP: web
+        PORT: "3000"
+        NEXT_PUBLIC_API_URL: http://localhost:${API_PORT:-4000}
+    volumes: !reset []
+
+  admin:
+    image: construct-o-genie-admin:review
+    build:
+      target: runtime
+      args:
+        APP: admin
+        PORT: "3001"
+        NEXT_PUBLIC_API_URL: http://localhost:${API_PORT:-4000}
+    command: !reset null
+    volumes: !reset []
+
+  vendor-portal:
+    image: construct-o-genie-vendor-portal:review
+    build:
+      target: runtime
+      args:
+        APP: vendor-portal
+        PORT: "3002"
+        NEXT_PUBLIC_API_URL: http://localhost:${API_PORT:-4000}
+    command: !reset null
+    volumes: !reset []
+
+  client-portal:
+    image: construct-o-genie-client-portal:review
+    build:
+      target: runtime
+      args:
+        APP: client-portal
+        PORT: "3003"
+        NEXT_PUBLIC_API_URL: http://localhost:${API_PORT:-4000}
+    command: !reset null
+    volumes: !reset []

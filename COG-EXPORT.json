@@ -1,0 +1,49 @@
+{
+  "version": "v005",
+  "created": "2026-11-29T16:33:59",
+  "repo": "construct-o-genie",
+  "commit": "70ce551fc42e3d201d41c536173e409fd6caa9d1",
+  "uncommittedNotIncluded": 1,
+  "region": "bom1",
+  "apps": [
+    {
+      "folder": "admin",
+      "package": "@cog/admin",
+      "rootDirectory": "apps/admin",
+      "project": "cog-admin"
+    },
+    {
+      "folder": "client-portal",
+      "package": "@cog/client-portal",
+      "rootDirectory": "apps/client-portal",
+      "project": "cog-client-portal"
+    },
+    {
+      "folder": "vendor-portal",
+      "package": "@cog/vendor-portal",
+      "rootDirectory": "apps/vendor-portal",
+      "project": "cog-vendor-portal"
+    },
+    {
+      "folder": "web",
+      "package": "@cog/web",
+      "rootDirectory": "apps/web",
+      "project": "cog-web"
+    }
+  ],
+  "api": {
+    "folder": "host",
+    "package": "@cog/api",
+    "rootDirectory": "services/host",
+    "project": "cog-api"
+  },
+  "generated": [
+    "COG-EXPORT.json",
+    "VERCEL.md",
+    "apps/admin/vercel.json",
+    "apps/client-portal/vercel.json",
+    "apps/vendor-portal/vercel.json",
+    "apps/web/vercel.json",
+    "services/host/vercel.json"
+  ]
+}
