@@ -629,11 +629,11 @@
   --ink-faint: var(--color-text-subtlest);
   --line: var(--color-border);
   --line-strong: var(--color-border-input);
-  --accent: var(--color-background-brand-bold);
-  --accent-hover: var(--color-background-brand-bold-hovered);
-  --accent-soft: var(--color-background-selected);
-  --selected-ink: var(--color-text-selected);
-  --selected-line: var(--color-border-selected);
+  --accent: var(--orange-800);
+  --accent-hover: var(--orange-850);
+  --accent-soft: var(--orange-100);
+  --selected-ink: var(--orange-850);
+  --selected-line: var(--orange-600);
   --input: var(--color-background-input);
   --input-hover: var(--color-background-input-hovered);
   --neutral: var(--color-background-neutral);
@@ -641,8 +641,8 @@
   --neutral-pressed: var(--color-background-neutral-pressed);
   --subtle-hover: var(--color-background-neutral-subtle-hovered);
   --on-accent: var(--color-text-inverse);
-  --link: var(--color-link);
-  --focus: var(--color-border-focused);
+  --link: var(--orange-800);
+  --focus: var(--orange-700);
   --ok: var(--color-text-success);
   --ok-soft: var(--color-background-success);
   --on-ok: var(--color-text-inverse);
@@ -657,18 +657,18 @@
   --info: var(--color-text-information);
   --info-soft: var(--color-background-information);
   --idle-soft: var(--color-background-neutral);
-  --nav-current: var(--color-background-selected-bold);
-  --topbar: var(--color-background-brand-subtlest);
-  --topbar-lift: var(--color-background-neutral);
-  --topbar-lift-hover: var(--color-background-neutral-hovered);
-  --topbar-div: var(--elevation-surface-sunken);
-  --new-sq: var(--color-chart-brand);
-  --new-sq-hover: var(--color-chart-brand-hovered);
+  --nav-current: var(--orange-800);
+  --topbar: var(--neutral-0);
+  --topbar-lift: var(--neutral-100);
+  --topbar-lift-hover: var(--neutral-200);
+  --topbar-div: var(--neutral-300);
+  --new-sq: var(--orange-800);
+  --new-sq-hover: var(--orange-850);
   --tenant-accent: var(--color-background-accent-teal-bolder);
-  --side: var(--elevation-surface-sunken);
-  --nav-open: var(--color-background-accent-blue-subtlest);
+  --side: var(--neutral-0);
+  --nav-open: var(--orange-100);
   --nav-current-ink: var(--color-text-inverse);
-  --card-head: var(--elevation-surface-sunken);
+  --card-head: var(--neutral-0);
   --disc-blue: var(--color-background-accent-blue-subtlest);
   --disc-blue-icon: var(--color-icon-accent-blue);
   --disc-teal: var(--color-background-accent-teal-subtlest);
@@ -1087,6 +1087,20 @@
       rgba(1, 4, 4, 0.5);
     --color-background-danger-bold-light: var(--red-700);
     --color-text-inverse-light: var(--neutral-0);
+    --accent: var(--orange-400);
+    --accent-hover: var(--orange-300);
+    --accent-soft: var(--orange-1000);
+    --selected-ink: var(--orange-300);
+    --selected-line: var(--orange-400);
+    --link: var(--orange-400);
+    --focus: var(--orange-400);
+    --nav-current: var(--orange-400);
+    --nav-open: var(--orange-1000);
+    --new-sq: var(--orange-400);
+    --new-sq-hover: var(--orange-300);
+    --topbar: var(--dark-neutral-100);
+    --side: var(--dark-neutral-0);
+    --card-head: var(--dark-neutral-100);
   }
 }
 [data-theme="dark"], :root[data-theme="dark"] .page-theme {
@@ -1334,6 +1348,20 @@
     rgba(1, 4, 4, 0.5);
   --color-background-danger-bold-light: var(--red-700);
   --color-text-inverse-light: var(--neutral-0);
+  --accent: var(--orange-400);
+  --accent-hover: var(--orange-300);
+  --accent-soft: var(--orange-1000);
+  --selected-ink: var(--orange-300);
+  --selected-line: var(--orange-400);
+  --link: var(--orange-400);
+  --focus: var(--orange-400);
+  --nav-current: var(--orange-400);
+  --nav-open: var(--orange-1000);
+  --new-sq: var(--orange-400);
+  --new-sq-hover: var(--orange-300);
+  --topbar: var(--dark-neutral-100);
+  --side: var(--dark-neutral-0);
+  --card-head: var(--dark-neutral-100);
 }
 [data-theme="light"], [data-theme="dark"] .page-theme {
   color-scheme: light;
@@ -1578,6 +1606,20 @@
   --elevation-shadow-raised: 0px 1px 1px rgba(30, 31, 33, 0.25), 0px 0px 1px rgba(30, 31, 33, 0.31);
   --color-background-danger-bold-light: var(--red-700);
   --color-text-inverse-light: var(--neutral-0);
+  --accent: var(--orange-800);
+  --accent-hover: var(--orange-850);
+  --accent-soft: var(--orange-100);
+  --selected-ink: var(--orange-850);
+  --selected-line: var(--orange-600);
+  --link: var(--orange-800);
+  --focus: var(--orange-700);
+  --nav-current: var(--orange-800);
+  --nav-open: var(--orange-100);
+  --new-sq: var(--orange-800);
+  --new-sq-hover: var(--orange-850);
+  --topbar: var(--neutral-0);
+  --side: var(--neutral-0);
+  --card-head: var(--neutral-0);
 }
 /* ---- reduced motion: an entrance or exit crossfades, a transform cuts, the spinner breathes — and a
    [data-motion="reduce"] element shows the same thing whatever the device is set to ---- */
