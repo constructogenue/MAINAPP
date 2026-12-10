@@ -4800,7 +4800,13 @@ table.tbl td.row-kebab { display: none; }
     color: var(--brand);
     font-weight: var(--font-weight-semibold);
   }
-  .tabs, .subtabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .tabs, .subtabs, .workspace-links { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .workspace-links a { flex: none; white-space: nowrap; }
+  .two { grid-template-columns: minmax(0, 1fr); }
+  .kv { grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-075) var(--space-150); align-items: baseline; }
+  .kv dt { margin-top: 0; }
+  .kv dd { text-align: right; font-variant-numeric: tabular-nums; }
+  .drawer { width: 100%; max-width: 100%; }
   .dash-grid > .c3, .dash-grid > .c4, .dash-grid > .c6, .dash-grid > .c8 { grid-column: span 12; }
   .dash-grid > a.proj-card { grid-column: span 12; }
   .proj-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }

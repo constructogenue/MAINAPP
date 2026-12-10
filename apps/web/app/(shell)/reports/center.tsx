@@ -142,7 +142,7 @@ export async function ReportsCenter({ params, project }: { params: Record<string
             </Empty>
           ) : (
             <div className="tbl-wrap">
-              <table className="tbl">
+              <table className="tbl" data-stack="fields">
                 <thead>
                   <tr>
                     <th>ID</th>
@@ -161,17 +161,17 @@ export async function ReportsCenter({ params, project }: { params: Record<string
                 <tbody>
                   {shownPrs.map((req) => (
                     <tr key={req.id}>
-                      <td><strong>{req.requestNo}</strong>{req.decisions?.length ? <RequestDecisionButtons request={req} /> : null}</td>
-                      <td><DayDate iso={req.paidOn ?? req.createdAt} /></td>
-                      <td><strong>{req.vendorName}</strong></td>
-                      <td>{req.projectName || 'General'}</td>
-                      <td>{req.poNumber || '—'}</td>
-                      <td><Pill tone="idle">{req.paymentMode}</Pill></td>
-                      <td className="num"><MoneyExact wire={req.reviewedAmount ?? req.requestedAmount} /></td>
-                      <td className="num"><MoneyExact wire={req.tdsAmount} /></td>
-                      <td className="num"><strong><MoneyExact wire={req.netAmount} /></strong></td>
-                      <td>{req.utrReference || '—'}</td>
-                      <td>
+                      <td data-label="ID"><strong>{req.requestNo}</strong>{req.decisions?.length ? <RequestDecisionButtons request={req} /> : null}</td>
+                      <td data-label="Date"><DayDate iso={req.paidOn ?? req.createdAt} /></td>
+                      <td data-label="Vendor"><strong>{req.vendorName}</strong></td>
+                      <td data-label="Project">{req.projectName || 'General'}</td>
+                      <td data-label="PO Number">{req.poNumber || '—'}</td>
+                      <td data-label="Mode"><Pill tone="idle">{req.paymentMode}</Pill></td>
+                      <td data-label="Gross Amt" className="num"><MoneyExact wire={req.reviewedAmount ?? req.requestedAmount} /></td>
+                      <td data-label="TDS" className="num"><MoneyExact wire={req.tdsAmount} /></td>
+                      <td data-label="Net Payment" className="num"><strong><MoneyExact wire={req.netAmount} /></strong></td>
+                      <td data-label="UTR / Ref">{req.utrReference || '—'}</td>
+                      <td data-label="Actions">
                         <div className="row-action">
                           {req.stage === 'approved' ? (
                             <RemitRequestDrawer requestId={req.id} requestNo={req.requestNo} vendorName={req.vendorName} />

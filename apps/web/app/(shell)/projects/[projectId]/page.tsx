@@ -279,7 +279,7 @@ export default async function ProjectOverview({
           action={<Link className="btn sm" href={`/projects/${projectId}/orders`}>View all orders</Link>}
         >
           <div className="tbl-wrap">
-            <table className="tbl">
+            <table className="tbl" data-stack="fields">
               <thead>
                 <tr>
                   <th>PO Number</th>
@@ -294,17 +294,17 @@ export default async function ProjectOverview({
               <tbody>
                 {projectOrders.data.items.map((po) => (
                   <tr key={po.id}>
-                    <td>
+                    <td data-label="PO Number">
                       <Link href={`/projects/${projectId}/orders/${po.id}`}>
                         <strong>{po.number}</strong>
                       </Link>
                     </td>
-                    <td>{po.vendorName ?? 'Vendor'}</td>
-                    <td><DayDate iso={po.createdAt} /></td>
-                    <td><Pill tone={orderStateTone(po.state)}>{orderStateLabel(po.state)}</Pill></td>
-                    <td className="num"><MoneyExact wire={po.gross} /></td>
-                    <td className="num"><MoneyExact wire={po.paid ?? '0'} /></td>
-                    <td className="num"><MoneyExact wire={po.balance ?? po.gross} /></td>
+                    <td data-label="Vendor">{po.vendorName ?? 'Vendor'}</td>
+                    <td data-label="PO Date"><DayDate iso={po.createdAt} /></td>
+                    <td data-label="Status"><Pill tone={orderStateTone(po.state)}>{orderStateLabel(po.state)}</Pill></td>
+                    <td data-label="PO Value" className="num"><MoneyExact wire={po.gross} /></td>
+                    <td data-label="Paid" className="num"><MoneyExact wire={po.paid ?? '0'} /></td>
+                    <td data-label="Balance" className="num"><MoneyExact wire={po.balance ?? po.gross} /></td>
                   </tr>
                 ))}
               </tbody>
@@ -319,7 +319,7 @@ export default async function ProjectOverview({
           action={<RecordInflowDrawer projectId={projectId} projectCode={code} />}
         >
           <div className="tbl-wrap">
-            <table className="tbl">
+            <table className="tbl" data-stack="fields">
               <thead>
                 <tr>
                   <th>Date</th>
@@ -333,12 +333,12 @@ export default async function ProjectOverview({
               <tbody>
                 {projectInflows.data.items.map((inf) => (
                   <tr key={inf.id}>
-                    <td><DayDate iso={inf.receivedOn} /></td>
-                    <td><Pill tone="idle">{inf.mode}</Pill></td>
-                    <td>{inf.reference || '—'}</td>
-                    <td>{inf.notes || '—'}</td>
-                    <td className="num"><strong><MoneyExact wire={inf.amount} /></strong></td>
-                    <td className="num"><MoneyExact wire={inf.tdsDeducted} /></td>
+                    <td data-label="Date"><DayDate iso={inf.receivedOn} /></td>
+                    <td data-label="Mode"><Pill tone="idle">{inf.mode}</Pill></td>
+                    <td data-label="UTR / Reference">{inf.reference || '—'}</td>
+                    <td data-label="Notes">{inf.notes || '—'}</td>
+                    <td data-label="Amount" className="num"><strong><MoneyExact wire={inf.amount} /></strong></td>
+                    <td data-label="TDS" className="num"><MoneyExact wire={inf.tdsDeducted} /></td>
                   </tr>
                 ))}
               </tbody>
