@@ -62,7 +62,7 @@ export function ProjectLedger({
         </div>
       </div>
 
-      <div className="tbl-wrap">
+      <div className="tbl-wrap ledger-desktop">
         <table className="tbl">
           <thead>
             {tab === 'overview' ? (
@@ -188,6 +188,63 @@ export function ProjectLedger({
             ))}
           </tbody>
         </table>
+      </div>
+
+      <div className="ledger-mobile">
+        {filtered.map((p) => (
+          <div key={p.id} className="ledger-mcard">
+            <div className="ledger-mcard-head">
+              <div>
+                <Link href={`/projects/${p.id}`}>
+                  <strong>{p.code}</strong>
+                </Link>
+                <div className="sub">{p.name}</div>
+              </div>
+              <Pill tone={healthTone(p.health)}>{healthLabel(p.health)}</Pill>
+            </div>
+            <dl className="ledger-mgrid">
+              <div>
+                <dt>Contract</dt>
+                <dd>{p.contractValue === null ? '—' : <MoneyExact wire={p.contractValue} />}</dd>
+              </div>
+              {tab === 'overview' ? (
+                <>
+                  <div><dt>Inflow</dt><dd><MoneyExact wire={p.inflow} /></dd></div>
+                  <div><dt>PO Committed</dt><dd><MoneyExact wire={p.committed} /></dd></div>
+                  <div><dt>Paid Out</dt><dd><MoneyExact wire={p.outflow} /></dd></div>
+                  <div><dt>Net Cash</dt><dd><MoneyExact wire={p.netCash ?? '0'} /></dd></div>
+                  <div>
+                    <dt>Actual GM</dt>
+                    <dd>
+                      {p.actualGm === null || p.actualGm === undefined ? '—' : (
+                        <>
+                          <MoneyExact wire={p.actualGm} />
+                          {p.actualGmPct !== null && p.actualGmPct !== undefined ? ` (${p.actualGmPct}%)` : ''}
+                        </>
+                      )}
+                    </dd>
+                  </div>
+                </>
+              ) : tab === 'cashflow' ? (
+                <>
+                  <div><dt>Billed</dt><dd><MoneyExact wire={p.billed} /></dd></div>
+                  <div><dt>Inflow</dt><dd><MoneyExact wire={p.inflow} /></dd></div>
+                  <div><dt>Pending</dt><dd><MoneyExact wire={p.pendingInflow ?? '0'} /></dd></div>
+                  <div><dt>Collection</dt><dd>{p.collectionPct ?? 0}%</dd></div>
+                  <div><dt>Net Cash</dt><dd><MoneyExact wire={p.netCash ?? '0'} /></dd></div>
+                </>
+              ) : (
+                <>
+                  <div><dt>Cost Budget</dt><dd>{p.costBudget === null || p.costBudget === undefined ? '—' : <MoneyExact wire={p.costBudget} />}</dd></div>
+                  <div><dt>Planned GM</dt><dd>{p.plannedGm === null || p.plannedGm === undefined ? '—' : <MoneyExact wire={p.plannedGm} />}</dd></div>
+                  <div><dt>PO Committed</dt><dd><MoneyExact wire={p.committed} /></dd></div>
+                  <div><dt>Actual GM</dt><dd>{p.actualGm === null || p.actualGm === undefined ? '—' : <MoneyExact wire={p.actualGm} />}</dd></div>
+                  <div><dt>Budget Used</dt><dd>{p.orderedPct === null ? '—' : `${p.orderedPct}%`}</dd></div>
+                </>
+              )}
+            </dl>
+          </div>
+        ))}
       </div>
     </div>
   );

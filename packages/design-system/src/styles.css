@@ -4558,9 +4558,11 @@ table.tbl td.row-kebab { display: none; }
   table.tbl[data-stack="fields"] > thead { display: none; }
   /* an editing grid — a row of fields, or a row that holds its own form — stacks at 760: each value and
      each control full width under its label, where a column would squeeze a field under the touch size */
-  table.tbl[data-stack="fields"] > tbody > tr { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-150); padding: var(--space-200) 0; border-bottom: 1px solid var(--line); }
+  table.tbl[data-stack="fields"] > tbody > tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-125) var(--space-150); padding: var(--space-200) 0; border-bottom: 1px solid var(--line); }
   table.tbl[data-stack="fields"] > tbody > tr:last-child { border-bottom: 0; }
-  table.tbl[data-stack="fields"] > tbody > tr > td { display: block; border: 0; padding: 0; height: auto; }
+  table.tbl[data-stack="fields"] > tbody > tr > td { display: block; border: 0; padding: 0; height: auto; text-align: left; }
+  table.tbl[data-stack="fields"] > tbody > tr > td:first-child,
+  table.tbl[data-stack="fields"] > tbody > tr > td:last-child { grid-column: 1 / -1; }
   table.tbl[data-stack="fields"] > tbody > tr > td[data-label]::before { content: attr(data-label); display: block; margin-bottom: var(--space-050); font-size: var(--font-size-body-small); line-height: var(--line-height-body-small); font-weight: var(--font-weight-medium); color: var(--ink-soft); }
   table.tbl[data-stack="fields"] > tbody > tr > td :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) { width: 100%; }
 }
@@ -4716,13 +4718,48 @@ table.tbl td.row-kebab { display: none; }
   color: var(--brand);
   font-weight: var(--font-weight-medium);
 }
+.ledger-mobile { display: none; }
+.ledger-mcard {
+  display: grid;
+  gap: var(--space-125);
+  padding: var(--space-150);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-large);
+  background: var(--sunk);
+}
+.ledger-mcard-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-100);
+}
+.ledger-mgrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-100) var(--space-150);
+  padding-top: var(--space-100);
+  border-top: 1px solid var(--line);
+}
+.ledger-mgrid dt {
+  font-size: var(--font-size-body-small);
+  color: var(--ink-faint);
+}
+.ledger-mgrid dd {
+  margin: var(--space-025) 0 0;
+  font-weight: var(--font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
 @media (width < 1000px) {
   .dash-grid > a.proj-card { grid-column: span 6; }
 }
 @media (width < 640px) {
+  .tabs, .subtabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .dash-grid > .c3, .dash-grid > .c4, .dash-grid > .c6, .dash-grid > .c8 { grid-column: span 12; }
   .dash-grid > a.proj-card { grid-column: span 12; }
   .proj-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .proj-search { width: 100%; }
+  .ledger-desktop { display: none; }
+  .ledger-mobile { display: grid; gap: var(--space-150); padding: var(--space-150); }
 }
 
 @page { size: A4; margin: 12mm; }
