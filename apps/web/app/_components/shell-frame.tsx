@@ -1,9 +1,10 @@
 'use client';
 
+import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { HistoryItem, Preferences, QuickCreateResponse } from '@cog/contracts';
-import { ActionAnswers } from '@cog/design-system';
+import { ActionAnswers, Icon } from '@cog/design-system';
 import type { Terms } from '@cog/design-system';
 import type { Entitled, NavCounts } from '../../lib/nav';
 import { shellProjectIdOf } from '../../lib/nav';
@@ -160,6 +161,28 @@ export function ShellFrame({
         />
       </div>
       {menu ? <div className="scrim" aria-hidden="true" onClick={() => setMenu(false)} /> : null}
+      <nav className="mobile-dock" aria-label="Mobile navigation">
+        <Link className="mobile-dock-item" href="/" {...(pathname === '/' ? { 'aria-current': 'page' as const } : {})}>
+          <Icon name="home" />
+          <span>Today</span>
+        </Link>
+        <Link className="mobile-dock-item" href="/projects" {...(pathname === '/projects' || pathname.startsWith('/projects/') ? { 'aria-current': 'page' as const } : {})}>
+          <Icon name="projects" />
+          <span>Projects</span>
+        </Link>
+        <Link className="mobile-dock-item" href="/purchase-orders" {...(pathname === '/purchase-orders' || pathname.startsWith('/purchase-orders/') ? { 'aria-current': 'page' as const } : {})}>
+          <Icon name="cart" />
+          <span>Orders</span>
+        </Link>
+        <Link className="mobile-dock-item" href="/money/payments" {...(pathname === '/money/payments' || pathname.startsWith('/money/payments/') ? { 'aria-current': 'page' as const } : {})}>
+          <Icon name="rupee" />
+          <span>Payments</span>
+        </Link>
+        <button type="button" className="mobile-dock-item" aria-expanded={menu} onClick={() => setMenu((m) => !m)}>
+          <Icon name={menu ? 'x' : 'menu'} />
+          <span>Menu</span>
+        </button>
+      </nav>
       <KeyboardHelp ref={help} singleKey={singleKey} />
     </div>
   );

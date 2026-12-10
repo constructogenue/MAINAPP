@@ -4752,7 +4752,54 @@ table.tbl td.row-kebab { display: none; }
 @media (width < 1000px) {
   .dash-grid > a.proj-card { grid-column: span 6; }
 }
+.mobile-dock { display: none; }
 @media (width < 640px) {
+  main.page { padding: var(--space-150) var(--space-150) calc(var(--topbar-height) + var(--space-300) + env(safe-area-inset-bottom)); }
+  .pgh { margin-bottom: var(--space-150); }
+  .pgh > .pgh-a { gap: var(--space-075); margin-top: var(--space-100); }
+  .stats, .stats.n2, .stats.n4 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-100); margin-bottom: var(--space-150); }
+  .stats > .stat:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .stat { padding: var(--space-150); }
+  .stat .v { font-size: var(--font-size-heading-medium); line-height: var(--line-height-heading-medium); }
+  .drawer .stats { grid-template-columns: minmax(0, 1fr); }
+  .card > .card-h, .card > .card-b, .dash-grid > .card > .card-h, .dash-grid > .card > .card-b { padding-inline: var(--space-150); }
+  .drawer-h, .drawer-b, .drawer-f { padding-inline: var(--space-150); }
+  .mobile-dock {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 25;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    background: var(--elevated);
+    border-top: 1px solid var(--line);
+    box-shadow: var(--shadow-2);
+    padding: var(--space-050) var(--space-050) calc(var(--space-050) + env(safe-area-inset-bottom));
+  }
+  .mobile-dock-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-025);
+    min-height: 48px;
+    border: 0;
+    background: transparent;
+    color: var(--ink-soft);
+    font-size: var(--font-size-body-small);
+    line-height: var(--line-height-body-small);
+    font-weight: var(--font-weight-medium);
+    text-decoration: none;
+    border-radius: var(--radius-medium);
+    padding: var(--space-050);
+    cursor: pointer;
+  }
+  .mobile-dock-item[aria-current="page"],
+  .mobile-dock-item[aria-expanded="true"] {
+    color: var(--brand);
+    font-weight: var(--font-weight-semibold);
+  }
   .tabs, .subtabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   .dash-grid > .c3, .dash-grid > .c4, .dash-grid > .c6, .dash-grid > .c8 { grid-column: span 12; }
   .dash-grid > a.proj-card { grid-column: span 12; }
@@ -4764,7 +4811,7 @@ table.tbl td.row-kebab { display: none; }
 
 @page { size: A4; margin: 12mm; }
 @media print {
-  .topbar, .side, .nsheet, .pgh-a, .work-list-controls,
+  .topbar, .side, .nsheet, .mobile-dock, .pgh-a, .work-list-controls,
   :is(main, .portal) :is(button, .btn, nav, summary, .tabs, .subtabs, .ptabs, .pgh-c, a.pane-back),
   :is(main, .portal) form:not(:has(table)),
   main:has(aside.pane) :is(.stat, .owe-row),
