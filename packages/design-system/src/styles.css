@@ -4578,7 +4578,8 @@ table.tbl td.row-kebab { display: none; }
 .vendor-overview h2 { font-size: 1rem; margin: 0 0 1rem; }
 .vendor-order { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; padding: .75rem 0; border-top: 1px solid var(--line); color: var(--ink); text-decoration: none; }
 .vendor-order strong { color: var(--accent); margin-right: auto; }
-.project-ledger .card-h, .project-ledger .row-action { flex-wrap: wrap; gap: .5rem; }
+.project-ledger .card-h { height: auto; min-height: var(--card-head-height); padding-block: var(--space-075); flex-wrap: wrap; gap: var(--space-100); }
+.project-ledger .row-action { flex-wrap: wrap; gap: var(--space-075); }
 .project-ledger input { max-width: 100%; }
 @media (width < 640px) {
   .workspace-links { overflow-x: auto; flex-wrap: nowrap; white-space: nowrap; }
@@ -4625,10 +4626,11 @@ table.tbl td.row-kebab { display: none; }
 .proj-bar .subtabs { margin-bottom: 0; }
 .proj-search {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-100);
 }
-.proj-search input { min-width: 220px; }
+.proj-search input { min-width: 0; flex: 1 1 200px; }
 .dash-grid > a.proj-card {
   color: var(--ink);
   text-decoration: none;
@@ -4720,6 +4722,7 @@ table.tbl td.row-kebab { display: none; }
 @media (width < 640px) {
   .dash-grid > a.proj-card { grid-column: span 12; }
   .proj-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .proj-search { width: 100%; }
 }
 
 @page { size: A4; margin: 12mm; }
