@@ -5,8 +5,7 @@ import { redirect } from 'next/navigation';
 import { API_ROUTES, projectState } from '@cog/contracts';
 import { MoneyInputError, parseRupeesToWire } from '@cog/money';
 import { apiAsCaller } from '../../../lib/api';
-import { load, refused } from '@cog/design-system';
-import { failed, optionalText, succeeded, text, type ActionState } from '@cog/design-system';
+import { failed, idempotencyKeyFrom, load, optionalText, refused, succeeded, text, type ActionState } from '@cog/design-system';
 import { projectStateLabel } from './vocabulary';
 
 /**
@@ -20,11 +19,11 @@ import { projectStateLabel } from './vocabulary';
  * The id is issued by the server and never supplied.
  */
 export async function createProject(_previous: ActionState, form: FormData): Promise<ActionState> {
-  const code = text(form, 'code');
+  const code = optionalText(form, 'code');
   const name = text(form, 'name');
   const clientName = text(form, 'clientName');
-  if (code.length === 0 || name.length === 0 || clientName.length === 0) {
-    return failed('Code, name and client are all required.');
+  if (name.length === 0 || clientName.length === 0) {
+    return failed('Name and client are both required.');
   }
 
   const typedValue = optionalText(form, 'originalValue');
@@ -37,7 +36,7 @@ export async function createProject(_previous: ActionState, form: FormData): Pro
   }
 
   const result = await load(await apiAsCaller(), API_ROUTES.createProject, {
-    body: { code, name, clientName, originalValue },
+    body: { ...(code === undefined ? {} : { code }), name, clientName, originalValue },
   });
   if (result.kind !== 'ok') return refused(result);
 
@@ -86,4 +85,73 @@ export async function deleteProjectAction(
   revalidatePath('/projects');
   revalidatePath('/');
   redirect('/projects');
+}
+
+export async function updateProjectAction(
+  projectId: string,
+  _previous: ActionState,
+  form: FormData,
+): Promise<ActionState> {
+  const code = text(form, 'code');
+  const name = text(form, 'name');
+  const clientName = text(form, 'clientName');
+  if (code.length === 0 || name.length === 0 || clientName.length === 0) {
+    return failed('Code, name and client are all required.');
+  }
+
+  const typedValue = optionalText(form, 'originalValue');
+  let originalValue: string | null = null;
+  try {
+    if (typedValue !== undefined) originalValue = parseRupeesToWire(typedValue, 'Contract value');
+  } catch (error) {
+    if (error instanceof MoneyInputError) return failed(error.message);
+    throw error;
+  }
+
+  const result = await load(await apiAsCaller(), API_ROUTES.updateProject, {
+    params: { projectId },
+    body: { code, name, clientName, originalValue },
+  });
+  if (result.kind !== 'ok') return refused(result);
+
+  revalidatePath('/projects');
+  revalidatePath(`/projects/${projectId}`);
+  revalidatePath('/');
+  return succeeded('Project details updated.');
+}
+
+export async function recordProjectInflowAction(
+  projectId: string,
+  _previous: ActionState,
+  form: FormData,
+): Promise<ActionState> {
+  const receivedOn = text(form, 'receivedOn');
+  if (!receivedOn) return failed('Received date is required.');
+
+  let amount: string;
+  let tdsDeducted = '0';
+  try {
+    amount = parseRupeesToWire(text(form, 'amount'), 'Inflow amount');
+    const rawTds = optionalText(form, 'tdsDeducted');
+    if (rawTds !== undefined) tdsDeducted = parseRupeesToWire(rawTds, 'TDS deducted');
+  } catch (error) {
+    if (error instanceof MoneyInputError) return failed(error.message);
+    throw error;
+  }
+
+  const mode = optionalText(form, 'mode') ?? 'NEFT';
+  const reference = optionalText(form, 'reference') ?? '';
+  const notes = optionalText(form, 'notes') ?? '';
+
+  const res = await load(await apiAsCaller(), API_ROUTES.recordProjectInflow, {
+    idempotencyKey: idempotencyKeyFrom(form),
+    params: { projectId },
+    body: { receivedOn, amount, tdsDeducted, mode, reference, notes },
+  });
+  if (res.kind !== 'ok') return refused(res);
+
+  revalidatePath(`/projects/${projectId}`);
+  revalidatePath('/projects');
+  revalidatePath('/');
+  return succeeded('Client inflow recorded.');
 }

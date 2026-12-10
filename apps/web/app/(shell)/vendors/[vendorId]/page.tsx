@@ -1,9 +1,11 @@
+import { orderStateLabel } from '../../purchase-orders/status';
+import { myEntitlements } from '../../../../lib/may-export';
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { API_ROUTES } from '@cog/contracts';
 import { apiAsCaller } from '../../../../lib/api';
 import { columnsIn, terms } from '../../../../lib/terms';
-import { Notice, PageHeader, Pill, Section, answer, load } from '@cog/design-system';
+import { MoneyExact, Notice, PageHeader, Pill, Section, answer, load } from '@cog/design-system';
 import { DeleteVendorForm, EditVendorForm, TransporterDeclarationForm, VendorTdsProfileForm } from '../forms';
 import { NoteOpened } from '../../../_components/note-opened';
 
@@ -16,19 +18,23 @@ export const dynamic = 'force-dynamic';
 export default async function VendorPage({ params }: { params: Promise<{ vendorId: string }> }): Promise<ReactNode> {
   const { vendorId } = await params;
   const client = await apiAsCaller();
-  const t = await terms();
-  const vendor = await load(client, API_ROUTES.getVendor, { params: { vendorId } });
+  const [t, vendor, declarations, me, orders] = await Promise.all([
+    terms(),
+    load(client, API_ROUTES.getVendor, { params: { vendorId } }),
+    load(client, API_ROUTES.listTransporterDeclarations, { params: { vendorId } }),
+    myEntitlements(),
+    load(client, API_ROUTES.listPurchaseOrders, { query: { vendorId, limit: '5' } }),
+  ]);
 
   if (vendor.kind !== 'ok') return answer(vendor, { what: 'This vendor', backHref: '/vendors', backLabel: `Back to ${t.vendors}` });
 
   const v = vendor.data;
-  const [declarations, me] = await Promise.all([
-    load(client, API_ROUTES.listTransporterDeclarations, { params: { vendorId } }),
-    load(client, API_ROUTES.myEntitlements, {}),
-  ]);
+
   // a vendor's TDS profile and its transporter declarations answer to `approve_payment` on the server
   // (`route-grants.ts`): the forms are drawn only for who holds it, the facts for everyone who reaches the vendor
   const mayPay = me.kind === 'ok' && me.data.actions.includes('approve_payment');
+  const modules = me.kind === 'ok' ? me.data.modules : [];
+  const vendorQuery = new URLSearchParams({ vendor: v.id });
 
   return (
     <>
@@ -49,7 +55,45 @@ export default async function VendorPage({ params }: { params: Promise<{ vendorI
         ]}
       />
 
-      <Section title="Details">
+      {modules.some((key) => key === 'purchase_orders' || key === 'vendors' || key === 'payments') ? (
+        <nav className="workspace-links" aria-label="Vendor activity">
+          {modules.includes('purchase_orders') ? (
+            <>
+              <Link className="btn" href={`/purchase-orders?${vendorQuery}`}>Purchase orders</Link>
+            </>
+          ) : null}
+          {modules.includes('vendors') ? <Link className="btn" href={`/vendors/rate-contracts?${vendorQuery}`}>Agreed rates</Link> : null}
+          {modules.includes('payments') ? (
+            <>
+              <Link className="btn" href={`/money/bills?${vendorQuery}`}>Vendor bills</Link>
+              <Link className="btn" href={`/money/payments?${vendorQuery}`}>Payments</Link>
+            </>
+          ) : null}
+        </nav>
+      ) : null}
+      <div className="vendor-overview">
+        <section className="card card-b">
+          <h2>Contact and registration</h2>
+          <dl className="kv">
+            <dt>Email</dt><dd>{v.email || 'Not on file'}</dd>
+            <dt>Phone</dt><dd>{v.phone || 'Not on file'}</dd>
+            <dt>Address</dt><dd>{v.address || 'Not on file'}</dd>
+            <dt>Tax details</dt><dd>{v.constitutionMismatch ? 'Check PAN and constitution' : !v.pan ? 'PAN missing' : 'PAN on file'}</dd>
+          </dl>
+        </section>
+        {modules.includes('purchase_orders') ? <section className="card card-b">
+          <h2>Recent orders</h2>
+          {orders.kind !== 'ok' ? <p role="alert">Order history could not be loaded.</p> :
+            orders.data.items.length === 0 ? <p>No orders for this vendor yet.</p> :
+            orders.data.items.map((o) => (
+              <Link className="vendor-order" key={o.id} href={'/purchase-orders/' + o.id}>
+                <strong>{o.number}</strong><span>{orderStateLabel(o.state)}</span><MoneyExact wire={o.gross} />
+              </Link>
+            ))}
+          <Link href={'/purchase-orders?' + vendorQuery.toString()}>View all orders</Link>
+        </section> : null}
+      </div>
+      <Section title="Edit vendor details">
         <div>
           {/* Editing a vendor has never worked in the legacy: VEND-01, the
               fourth instance of a write naming a column no migration creates. */}

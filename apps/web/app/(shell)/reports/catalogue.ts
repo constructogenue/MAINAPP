@@ -1,4 +1,5 @@
 import { API_ROUTES, type ApiClient, type ApiError } from '@cog/contracts';
+import { formatBasisPoints } from '@cog/money';
 import { WORDS, load, type Terms } from '@cog/design-system';
 
 /**
@@ -22,7 +23,8 @@ export type ReportKey =
   | 'unsignedVariations'
   | 'milestonesThisWeek'
   | 'siteToday'
-  | 'pipelineSummary';
+  | 'pipelineSummary'
+  | 'retentionHoldings';
 
 export type ReportGroup = 'Money' | 'Buying' | 'Projects' | 'Site' | 'Sales';
 
@@ -286,6 +288,39 @@ export const REPORTS: readonly Report[] = [
           summary: `${r.data.month} · ${String(r.data.open.count)} open ${r.data.open.count === 1 ? 'lead' : 'leads'}`,
           columns: [{ label: 'Slice' }, { label: 'Leads', num: true }, { label: 'Value', num: true }, { label: 'Which' }],
           rows: [slice('Quoted', r.data.quoted), slice('Next step this month', r.data.nextStepThisMonth), slice('Closing this month', r.data.closingThisMonth), slice('Open', r.data.open)],
+        },
+      };
+    },
+  },
+  {
+    key: 'retentionHoldings',
+    group: 'Money',
+    name: () => 'Retention holdings',
+    what: () => 'Amounts held back against purchase orders until defects liability ends',
+    params: [],
+    narrows: false,
+    modules: ['payments'],
+    async run(client) {
+      const r = await load(client, API_ROUTES.listRetention, { query: { limit: '200' } });
+      if (r.kind !== 'ok') return notOk(r);
+      return {
+        kind: 'ok',
+        run: {
+          summary: `${String(r.data.items.length)} retention holdings`,
+          columns: [
+            { label: 'Order ID' },
+            { label: 'Rate', num: true },
+            { label: 'Stage' },
+            { label: 'Gross', num: true },
+            { label: 'Retained', num: true },
+          ],
+          rows: r.data.items.map((h) => [
+            text(h.purchaseOrderId.slice(0, 8)),
+            text(formatBasisPoints(h.retentionRateBp)),
+            text(h.stage === 'held' ? 'Held' : 'Released'),
+            money(h.grossAmount),
+            money(h.retainedAmount),
+          ]),
         },
       };
     },

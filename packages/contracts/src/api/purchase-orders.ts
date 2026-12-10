@@ -255,6 +255,10 @@ export const purchaseOrderListItem = z.object({
   gst: paiseWire,
   /** What stands billed against it in all: every bill but one sent back (J-06). */
   billed: paiseWire,
+  /** Total gross payments made against this order. */
+  paid: paiseWire.optional(),
+  /** Remaining balance (`gross - paid`). */
+  balance: paiseWire.optional(),
   /** `taxable + gst`. NOT net of TDS — see PO-23 and migration 0020. */
   gross: paiseWire,
   createdAt: z.string(),
@@ -376,7 +380,9 @@ const vendorFields = z.object({
  * TAN into filed 26Q content and that is the failure this refuses to repeat. A GSTIN carries its check character, and
  * names the PAN given beside it (D-05).
  */
-export const createVendorInput = vendorFields.superRefine(gstinAgreesWithPan);
+export const createVendorInput = vendorFields
+  .extend({ code: z.string().min(1).max(64).optional() })
+  .superRefine(gstinAgreesWithPan);
 
 export type CreateVendorInput = z.infer<typeof createVendorInput>;
 

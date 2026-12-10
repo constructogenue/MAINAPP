@@ -8,7 +8,7 @@ import { terms as termsOf } from '../../lib/terms';
 import { markAllNotificationsRead } from './notifications/actions';
 import { markAllReadForm, toItem } from './notifications/items';
 import { apiAsCaller } from '../../lib/api';
-import { myEntitlements } from '../../lib/may-export';
+import { myEntitlements, optionalModulesOn } from '../../lib/may-export';
 import { currentCredential } from '../../lib/session';
 
 /**
@@ -55,7 +55,7 @@ export default async function ShellLayout({ children }: { children: ReactNode })
       load(client, API_ROUTES.tenantSettings, {}),
       // shared with the page through `cache`: a page asking for the same grants waits on this read, not a new one
       myEntitlements(),
-      load(client, API_ROUTES.modules, {}),
+      optionalModulesOn(),
       // the person's own row: the directory of everyone is `manage_users`'s (RPT-C-12)
       load(client, API_ROUTES.me, {}),
       load(client, API_ROUTES.notifications, {}),
@@ -79,7 +79,7 @@ export default async function ShellLayout({ children }: { children: ReactNode })
   const entitled = {
     modules: me.kind === 'ok' ? me.data.modules : [],
     actions: me.kind === 'ok' ? me.data.actions : [],
-    optional: tenantModules.kind === 'ok' ? tenantModules.data.items.filter((m) => m.enabled).map((m) => m.key) : null,
+    optional: tenantModules,
   };
 
   return (

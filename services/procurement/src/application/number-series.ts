@@ -18,7 +18,16 @@ import {
  * allocates is a control that appears to take effect and does not. Migration
  * 0066 keeps the CHECK on `module_type` in step with this list.
  */
-export const NUMBERED_MODULES = ['purchase_order', 'payment_voucher', 'tax_invoice'] as const;
+export const NUMBERED_MODULES = [
+  'vendor',
+  'customer',
+  'boq',
+  'project',
+  'purchase_order',
+  'sales_order',
+  'tax_invoice',
+  'payment_voucher',
+] as const;
 export type NumberedModule = (typeof NUMBERED_MODULES)[number];
 
 /**
@@ -114,13 +123,19 @@ const DEFAULTS: SeriesRow = {
  * financial year", within Rule 46(b)'s limits (CA-17). Provisional until
  * somebody saves the format, and a format a tenant has saved is its own.
  */
-const STATUTORY_DEFAULTS: Readonly<Record<'payment_voucher' | 'tax_invoice', SeriesRow>> = {
+const MODULE_DEFAULTS: Readonly<Record<NumberedModule, SeriesRow>> = {
+  vendor: { ...DEFAULTS, prefix: 'VEN', separator: '-', include_fy: false, reset_each_fy: false },
+  customer: { ...DEFAULTS, prefix: 'CLT', separator: '-', include_fy: false, reset_each_fy: false },
+  boq: { ...DEFAULTS, prefix: 'BOQ', separator: '-', include_fy: false, reset_each_fy: false },
+  project: { ...DEFAULTS, prefix: 'PRJ', separator: '-', include_fy: false, reset_each_fy: false },
+  purchase_order: DEFAULTS,
+  sales_order: { ...DEFAULTS, prefix: 'SO', separator: '-', include_fy: false, reset_each_fy: false },
   payment_voucher: { ...DEFAULTS, prefix: 'PV', separator: '/', include_fy: true, reset_each_fy: true },
   tax_invoice: { ...DEFAULTS, prefix: 'INV', separator: '/', include_fy: true, reset_each_fy: true },
 };
 
 function defaultsFor(moduleType: NumberedModule): SeriesRow {
-  return moduleType === 'purchase_order' ? DEFAULTS : STATUTORY_DEFAULTS[moduleType];
+  return MODULE_DEFAULTS[moduleType];
 }
 
 /**

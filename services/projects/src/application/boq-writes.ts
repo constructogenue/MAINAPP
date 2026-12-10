@@ -95,6 +95,10 @@ export interface BoqLineInputLike {
   readonly costRate?: string | undefined;
 }
 
+export interface CreateBoqLineInputLike extends Omit<BoqLineInputLike, 'itemNo'> {
+  readonly itemNo?: string | undefined;
+}
+
 export interface UpdateBoqLineInputLike extends BoqLineInputLike {
   /** Required. The purchase-order endpoints made the same choice, for the same
    *  reason: a control the caller can omit is not a control. */
@@ -181,18 +185,27 @@ export async function addBoqLines(
   tx: TxLike,
   ctx: TenantContext,
   projectId: string,
-  lines: readonly BoqLineInputLike[],
+  lines: readonly CreateBoqLineInputLike[],
+  allocateItemNo?: () => Promise<string>,
 ): Promise<WrittenLine[]> {
   await assertProject(tx, projectId);
   await assertProjectOpen(tx, projectId);
   // the project's row first, as an approval takes it: the other order deadlocks an edit against an approval
   await boqChanged(tx, ctx, projectId);
 
+  const resolvedLines: BoqLineInputLike[] = [];
+  let fallbackSeq = 1;
+  for (const line of lines) {
+    const trimmed = line.itemNo?.trim() ?? '';
+    const itemNo = trimmed.length > 0 ? trimmed : allocateItemNo ? await allocateItemNo() : `BOQ-${String(fallbackSeq++).padStart(4, '0')}`;
+    resolvedLines.push({ ...line, itemNo });
+  }
+
   // Within the request, before touching the database: two lines claiming the
   // same (section, item_no) would otherwise surface as a constraint violation
   // naming only one of them.
   const seen = new Set<string>();
-  for (const line of lines) {
+  for (const line of resolvedLines) {
     const key = `${line.section} ${line.itemNo}`;
     if (seen.has(key)) {
       throw new BoqError(`two lines claim ${line.section} item ${line.itemNo}`);
@@ -201,7 +214,7 @@ export async function addBoqLines(
   }
 
   const written: WrittenLine[] = [];
-  for (const input of lines) {
+  for (const input of resolvedLines) {
     const id = randomUUID();
     const line = toWritten(id, input, 1);
     try {

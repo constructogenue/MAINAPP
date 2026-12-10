@@ -27,7 +27,7 @@ import {
 } from '@cog/design-system';
 import { apiAsCaller } from '../../../lib/api';
 import { exportHref } from '../../../lib/export';
-import { mayExportLists } from '../../../lib/may-export';
+import { myEntitlements, mayExportLists } from '../../../lib/may-export';
 import { applied, listAddress, pageSizeOf, withView } from '../../../lib/lists';
 import { pageLinks, pageState } from '../../../lib/paging';
 import { rememberColumns } from '../../actions/preferences';
@@ -73,8 +73,8 @@ export default async function CrmPage({ searchParams }: { searchParams: Promise<
   const client = await apiAsCaller();
 
   const viewId = raw['view'] ?? null;
-  const views = await load(client, API_ROUTES.savedViews, { query: { list: LIST } });
-  const view = viewId === null || views.kind !== 'ok' ? null : (views.data.items.find((v) => v.id === viewId) ?? null);
+  const viewsRead = load(client, API_ROUTES.savedViews, { query: { list: LIST } });
+  const view = viewId === null ? null : await viewsRead.then((views) => views.kind !== 'ok' ? null : (views.data.items.find((v) => v.id === viewId) ?? null));
   const params = withView(raw, view?.criteria ?? null);
 
   const stageAsked = params['stage'] ?? '';
@@ -87,7 +87,8 @@ export default async function CrmPage({ searchParams }: { searchParams: Promise<
   const limit = pageSizeOf(params);
   const paging = pageState(params, '', limit);
 
-  const [pipeline, everyLead, weekly, prefs, me, clients] = await Promise.all([
+  const [views, pipeline, everyLead, weekly, prefs, me, clients] = await Promise.all([
+    viewsRead,
     load(client, API_ROUTES.listLeads, {
       query: {
         ...paging.query,
@@ -100,7 +101,7 @@ export default async function CrmPage({ searchParams }: { searchParams: Promise<
     anyFilter ? load(client, API_ROUTES.listLeads, { query: { limit: '1' } }) : null,
     load(client, API_ROUTES.weeklySeries, {}),
     load(client, API_ROUTES.preferences, {}),
-    load(client, API_ROUTES.myEntitlements, {}),
+    myEntitlements(),
     load(client, API_ROUTES.listClients, { query: { limit: '200' } }),
   ]);
   const clientNames = clients.kind === 'ok' ? clients.data.items.map((c) => c.name) : [];
@@ -160,7 +161,7 @@ export default async function CrmPage({ searchParams }: { searchParams: Promise<
         />
       }
       primary={
-        <div className="row">
+        <>
           <Link className="btn" href="/clients">
             Clients
           </Link>
@@ -168,7 +169,7 @@ export default async function CrmPage({ searchParams }: { searchParams: Promise<
             Pipeline
           </Link>
           <NewLeadDrawer clientNames={clientNames} />
-        </div>
+        </>
       }
     />
   );

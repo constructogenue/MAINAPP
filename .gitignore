@@ -58,3 +58,6 @@ apps/*/CLAUDE.md
 .ruff_cache/
 # the no-API copies' own .next, kept warm between gate runs (scripts/e2e.mjs 3b)
 .e2e/
+
+.vercel
+.env*

@@ -1,34 +1,33 @@
 import type { ReactNode } from 'react';
+import Link from 'next/link';
 import { API_ROUTES } from '@cog/contracts';
 import { apiAsCaller } from '../../../../lib/api';
-import { AbsentNotice, Empty, PageHeader, Pill, Refusal, Section, UnreachableState, load } from '@cog/design-system';
+import { Empty, PageHeader, Refusal, Section, UnreachableState, load } from '@cog/design-system';
 import { AddRoleForm, RoleGrantsForm } from '../forms';
 
 export const metadata = { title: 'Roles · Settings' };
 export const dynamic = 'force-dynamic';
 
-/** Settings › Roles — the hub's card, opened. */
-const HEADER = <PageHeader crumbs={[{ href: '/settings', label: 'Settings' }]} title="Roles" sub="What each role may do, firm-wide." />;
+/** Settings › Roles — firm-wide role & permission matrix. */
+const HEADER = (
+  <PageHeader
+    crumbs={[{ href: '/settings', label: 'Settings' }]}
+    title="Roles & permissions"
+    sub="Select a role to configure which screens and actions it can access."
+    primary={
+      <Link className="btn primary" href="/settings/roles?new=1">
+        + Add role
+      </Link>
+    }
+  />
+);
 
-/**
- * **PO-13, as a screen you can argue with.**
- *
- * Ten roles, read out of the repaired legacy tree at `settings-catalog.js:1`
- * and seeded when this organisation was provisioned. Every one arrives marked
- * PROVISIONAL, because reading an answer out of somebody else's code is not the
- * same as agreeing to it — and the difference is on the screen rather than in a
- * comment nobody opens.
- *
- * Pressing save on a role is what makes it confirmed. The server records who
- * and when, and the table refuses a confirmed row without both.
- *
- * **What is deliberately not here: a value limit.** There is no "approve up to
- * five lakh" field, because there is no such thing anywhere in the system this
- * answer came from — the stage table has no amount column and never had one.
- * Inventing one would be a control that looks enforced and is not, which is the
- * defect this whole screen exists to stop repeating.
- */
-export default async function RolesPage(): Promise<ReactNode> {
+export default async function RolesPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | undefined>>;
+}): Promise<ReactNode> {
+  const params = await searchParams;
   const roles = await load(await apiAsCaller(), API_ROUTES.listRoles, {});
 
   if (roles.kind === 'unreachable') return <UnreachableState />;
@@ -44,54 +43,55 @@ export default async function RolesPage(): Promise<ReactNode> {
   }
 
   const live = roles.data.items.filter((role) => !role.retired);
+  const adding = params['new'] === '1';
+  const activeRole = live.find((r) => r.key === params['role']) ?? live[0] ?? null;
 
   return (
     <>
       {HEADER}
-      {roles.data.provisional ? (
-        <div className="notice">
-          <p>
-            <strong>These permissions were inherited, not agreed.</strong> They were read out of
-            the repaired legacy application and seeded when this organisation was created. Anything
-            still marked <Pill tone="warn">Provisional</Pill> is a guess that happens to match how
-            the old system behaved. Saving a role records that a person looked at it.
-          </p>
-        </div>
+
+      {adding ? (
+        <Section bare title="Add a role" action={<Link className="btn sm" href="/settings/roles">Cancel</Link>}>
+          <div className="card-b">
+            <AddRoleForm />
+          </div>
+        </Section>
       ) : null}
 
       {live.length === 0 ? (
         <Empty illustration="documents" title="No roles">
-          This organisation was created before the role model existed — add one below.
+          Add your first role above to configure permissions.
         </Empty>
       ) : (
-        live.map((role) => (
-          <Section bare key={role.key} title={role.label}>
-            <div className="card-b">
-              <RoleGrantsForm
-                roleKey={role.key}
-                label={role.label}
-                status={role.status}
-                modules={role.modules}
-                actions={role.actions}
-                grantsVersion={role.grantsVersion}
-              />
-            </div>
-          </Section>
-        ))
+        <>
+          <nav className="subtabs" aria-label="Select role">
+            {live.map((role) => (
+              <Link
+                key={role.key}
+                href={`/settings/roles?role=${encodeURIComponent(role.key)}`}
+                {...(activeRole?.key === role.key ? { 'aria-current': 'page' as const } : {})}
+              >
+                {role.label}
+              </Link>
+            ))}
+          </nav>
+
+          {activeRole ? (
+            <Section bare key={activeRole.key} title={activeRole.label}>
+              <div className="card-b">
+                <RoleGrantsForm
+                  roleKey={activeRole.key}
+                  label={activeRole.label}
+                  status={activeRole.status}
+                  modules={activeRole.modules}
+                  actions={activeRole.actions}
+                  grantsVersion={activeRole.grantsVersion}
+                />
+              </div>
+            </Section>
+          ) : null}
+        </>
       )}
-
-      <Section bare title="Add a role">
-        <div className="card-b">
-          <AddRoleForm />
-        </div>
-      </Section>
-
-      <AbsentNotice title="Roles are retired, never deleted">
-        Every approval in <code>workflow.approval_history</code> names the stage it was given at,
-        and a stage names a role. Deleting a role would leave those rows describing a decision made
-        under a rule that no longer exists anywhere — and that history is the only thing a dispute
-        can be settled from.
-      </AbsentNotice>
     </>
   );
 }

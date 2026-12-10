@@ -2335,8 +2335,14 @@ button:disabled, .button[aria-disabled="true"] { background: var(--disabled-fill
 
 /* --- sign in ---------------------------------------------------------- */
 
-.signin { max-width: 380px; margin: 12vh auto; }
-.signin .panel-body { padding: var(--space-300); }
+.signin { width: min(100% - 2rem, 27rem); margin: clamp(1rem, 12vh, 8rem) auto; }
+.signin .card-b { padding: clamp(1.25rem, 5vw, 2.25rem); }
+.signin-brand { color: var(--ink-soft); font-weight: 600; margin-bottom: 1.5rem; }
+.signin-brand::before { content: ''; display: inline-block; width: .75rem; height: .75rem; background: currentColor; border-radius: var(--radius-xsmall); margin-right: .5rem; }
+.signin .subtitle { margin: .5rem 0 1.5rem; color: var(--ink-soft); }
+.signin form { display: grid; gap: 1.25rem; }
+.signin .field input#credential, .signin .actions .btn { width: 100%; min-height: 44px; font-size: 1rem; }
+.signin .hint { color: var(--ink-soft); }
 
 /* --- sub-navigation --------------------------------------------------- */
 
@@ -3966,6 +3972,12 @@ table.tbl.scope-t td.why { min-width: 260px; max-width: var(--measure-tight); }
 .modal-b p + p { margin-top: var(--space-100); }
 .modal-f { display: flex; justify-content: flex-end; gap: var(--space-100); padding: var(--space-200) var(--space-300) var(--space-300); }
 .drawer { position: absolute; top: 0; right: 0; bottom: 0; width: min(480px, 100%); background: var(--elevated); box-shadow: var(--shadow-3); display: flex; flex-direction: column; z-index: 8; animation: var(--motion-panel-enter); }
+.drawer-layer { position: fixed; inset: 0; overflow: clip; z-index: 40; }
+body:has(.drawer-layer) { overflow: hidden; }
+.drawer-layer .drawer-b { overscroll-behavior: contain; }
+.drawer-layer .field { min-width: 0; max-width: 100%; }
+.drawer-layer .field select { max-width: 100%; }
+.drawer.drawer-wide { width: min(56rem, 100%); }
 .drawer-h { padding: var(--space-300) var(--space-300) var(--space-200); display: flex; align-items: flex-start; gap: var(--space-150); }
 .drawer-h > div { flex: 1; min-width: 0; }
 .drawer-h .ct { font: var(--font-weight-bold) var(--font-size-heading-medium)/var(--line-height-heading-medium) var(--font-family-heading); }
@@ -4553,6 +4565,45 @@ table.tbl td.row-kebab { display: none; }
   table.tbl[data-stack="fields"] > tbody > tr > td :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) { width: 100%; }
 }
 
+.attention, .vendor-overview { display: grid; gap: var(--space-150); grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); margin-bottom: var(--space-250); }
+.attention > a { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-large); display: grid; gap: .4rem; padding: 1rem; color: var(--ink); text-decoration: none; min-width: 0; }
+.attention > a:hover, .attention > a:focus-visible { border-color: var(--focus); }
+.attention strong { font-size: clamp(1.1rem, 1.6vw, 1.5rem); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.attention small { color: var(--accent); font-weight: 600; }
+.workspace-links { display: flex; flex-wrap: wrap; gap: .25rem; padding: .4rem; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-large); margin-bottom: 1rem; }
+.workspace-links a { color: var(--ink); font-weight: 500; padding: .55rem .75rem; border-radius: .5rem; text-decoration: none; }
+.workspace-links a:hover, .workspace-links a[aria-current="page"], .drawer-layer button[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 12%, var(--panel)); color: var(--accent); }
+.vendor-overview { grid-template-columns: repeat(auto-fit,minmax(min(100%,22rem),1fr)); }
+.vendor-overview .card { margin: 0; overflow-wrap: anywhere; }
+.vendor-overview h2 { font-size: 1rem; margin: 0 0 1rem; }
+.vendor-order { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; padding: .75rem 0; border-top: 1px solid var(--line); color: var(--ink); text-decoration: none; }
+.vendor-order strong { color: var(--accent); margin-right: auto; }
+.project-ledger .card-h, .project-ledger .row-action { flex-wrap: wrap; gap: .5rem; }
+.project-ledger input { max-width: 100%; }
+@media (width < 640px) {
+  .workspace-links { overflow-x: auto; flex-wrap: nowrap; white-space: nowrap; }
+  .workspace-links a { padding-block: .75rem; }
+  .attention { grid-template-columns: repeat(2,minmax(0,1fr)); gap: .5rem; }
+  .attention > a { padding: .75rem; }
+}
+@media print { .attention, .workspace-links { display: none; } }
+
+.work-list-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-150);
+  padding: var(--space-150) var(--space-200);
+  border-bottom: var(--border-width) solid var(--line);
+}
+.work-list-controls .field { flex: 0 1 15rem; min-width: min(100%, 11rem); }
+.work-list-controls :is(input, select) { width: 100%; }
+.work-list-controls output { margin-inline-start: auto; align-self: center; }
+.work-list-links { padding-inline: 0; margin-bottom: var(--space-200); }
+@media (width < 640px) {
+  .work-list-controls .field { flex: 1 1 100%; }
+}
+
 /* ---- print: the page's content, never the app around it (O-04) ----
    Paper has nothing to press and nowhere to go. The top bar, the side column, the controls (a button, a link styled as one,
    the page's header actions, a form that holds no table: a receipt to record, a note to add) and the navigation (a pager,
@@ -4563,9 +4614,117 @@ table.tbl td.row-kebab { display: none; }
    internal figure are collapsed to no width rather than removed. The sheet is A4 with a 12 mm margin on every page, 703 px
    to lay out in, and a table no longer scrolls sideways: smaller type and tighter cells, so every figure prints whole, never
    clipped at the wrapper's edge ("₹10,00,31" for ₹10,00,310.25). */
+.proj-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-150);
+  margin-bottom: var(--space-200);
+}
+.proj-bar .subtabs { margin-bottom: 0; }
+.proj-search {
+  display: flex;
+  align-items: center;
+  gap: var(--space-100);
+}
+.proj-search input { min-width: 220px; }
+.dash-grid > a.proj-card {
+  color: var(--ink);
+  text-decoration: none;
+  padding: var(--space-200) var(--space-250);
+  gap: var(--space-150);
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+.dash-grid > a.proj-card:hover {
+  border-color: var(--line-strong);
+  box-shadow: var(--shadow-2);
+  text-decoration: none;
+}
+.proj-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-150);
+}
+.proj-title {
+  display: block;
+  font-size: var(--font-size-heading-small);
+  line-height: var(--line-height-heading-small);
+  font-weight: var(--font-weight-semibold);
+  color: var(--ink);
+}
+.proj-sub {
+  display: block;
+  margin-top: var(--space-025);
+  font-size: var(--font-size-body-small);
+  line-height: var(--line-height-body-small);
+  color: var(--ink-faint);
+}
+.proj-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-150) var(--space-150);
+  padding: var(--space-150) 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.proj-metric-label {
+  display: block;
+  font-size: var(--font-size-body-small);
+  line-height: var(--line-height-body-small);
+  color: var(--ink-faint);
+}
+.proj-metric-val {
+  display: block;
+  margin-top: var(--space-025);
+  font-weight: var(--font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.proj-metric-sub {
+  display: block;
+  font-size: var(--font-size-body-small);
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+.proj-prog {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-075);
+}
+.proj-prog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: var(--font-size-body-small);
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+.proj-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: auto;
+  padding-top: var(--space-100);
+  font-size: var(--font-size-body-small);
+  color: var(--ink-faint);
+}
+.proj-foot-link {
+  color: var(--brand);
+  font-weight: var(--font-weight-medium);
+}
+@media (width < 1000px) {
+  .dash-grid > a.proj-card { grid-column: span 6; }
+}
+@media (width < 640px) {
+  .dash-grid > a.proj-card { grid-column: span 12; }
+  .proj-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
 @page { size: A4; margin: 12mm; }
 @media print {
-  .topbar, .side, .nsheet, .pgh-a,
+  .topbar, .side, .nsheet, .pgh-a, .work-list-controls,
   :is(main, .portal) :is(button, .btn, nav, summary, .tabs, .subtabs, .ptabs, .pgh-c, a.pane-back),
   :is(main, .portal) form:not(:has(table)),
   main:has(aside.pane) :is(.stat, .owe-row),

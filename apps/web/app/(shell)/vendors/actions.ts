@@ -30,8 +30,8 @@ function optionalUpper(form: FormData, name: string): string | undefined {
 
 export async function createVendor(_previous: ActionState, form: FormData): Promise<ActionState> {
   const name = text(form, 'name');
-  const code = text(form, 'code');
-  if (name.length === 0 || code.length === 0) return failed('Name and code are both required.');
+  const code = optionalText(form, 'code');
+  if (name.length === 0) return failed('Legal name is required.');
 
   const gstin = optionalUpper(form, 'gstin');
   const pan = optionalUpper(form, 'pan');
@@ -41,7 +41,7 @@ export async function createVendor(_previous: ActionState, form: FormData): Prom
     idempotencyKey: idempotencyKeyFrom(form),
     body: {
       name,
-      code,
+      ...(code === undefined ? {} : { code }),
       ...(gstin === undefined ? {} : { gstin }),
       ...(pan === undefined ? {} : { pan }),
       ...(optionalText(form, 'email') === undefined ? {} : { email: text(form, 'email') }),

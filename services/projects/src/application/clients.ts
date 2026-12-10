@@ -212,9 +212,14 @@ export async function getClient(tx: TxLike, clientId: string) {
   };
 }
 
-export async function createClient(tx: TxLike, tenantId: string, input: CreateClientInput) {
+export async function createClient(
+  tx: TxLike,
+  tenantId: string,
+  input: CreateClientInput,
+  allocateCode?: () => Promise<string>,
+) {
   const id = randomUUID();
-  const code = (input.code ?? '').trim() || `CLT-${id.slice(0, 6).toUpperCase()}`;
+  const code = (input.code ?? '').trim() || (allocateCode ? await allocateCode() : `CLT-${id.slice(0, 6).toUpperCase()}`);
   const [row] = await tx.query<ClientRow>(
     `INSERT INTO projects.clients (
        tenant_id, id, code, name, company_name, contact_person, email, phone,

@@ -378,6 +378,8 @@ export interface PurchaseOrderPorts extends TradeCatalogue {
   projectOpen(tx: TxLike, projectId: string): Promise<void>;
   /** The BOQ lines' own quantities, which the projects service holds: an edit of an order raised from the BOQ is capped by them (RPT-D-15). */
   readonly boq: BoqQuantities;
+  /** Total paid per purchase order id (optional port wired by host from finance). */
+  readonly paidOf?: (tx: TxLike, orderIds: readonly string[]) => Promise<ReadonlyMap<string, string>>;
 }
 
 /**
@@ -639,24 +641,34 @@ export function purchaseOrderRoutes(catalogue: PurchaseOrderPorts): Hono {
         WHERE ${filter.where}`,
       [...filter.params, ...before.params],
     );
+    const paidMap =
+      catalogue.paidOf && paged.items.length > 0
+        ? await catalogue.paidOf(tx, paged.items.map((r) => r.id))
+        : new Map<string, string>();
     return c.json({
-      items: paged.items.map((r) => ({
-        id: r.id,
-        number: r.number,
-        state: r.state,
-        version: r.version,
-        approvalRound: r.approval_round,
-        billed: r.billed,
-        vendorId: r.vendor_id,
-        vendorName: r.vendor_name,
-        projectId: r.project_id,
-        taxable: r.taxable,
-        gst: r.gst,
-        gross: r.gross,
-        createdAt: r.created_at,
-        rateCheck: r.rate_check,
-        vendorAcceptance: r.vendor_acceptance,
-      })),
+      items: paged.items.map((r) => {
+        const paid = paidMap.get(r.id) ?? '0';
+        const balance = (BigInt(r.gross) - BigInt(paid)).toString();
+        return {
+          id: r.id,
+          number: r.number,
+          state: r.state,
+          version: r.version,
+          approvalRound: r.approval_round,
+          billed: r.billed,
+          paid,
+          balance,
+          vendorId: r.vendor_id,
+          vendorName: r.vendor_name,
+          projectId: r.project_id,
+          taxable: r.taxable,
+          gst: r.gst,
+          gross: r.gross,
+          createdAt: r.created_at,
+          rateCheck: r.rate_check,
+          vendorAcceptance: r.vendor_acceptance,
+        };
+      }),
       nextCursor: paged.nextCursor,
       prevCursor: paged.prevCursor,
       count: counted?.n ?? 0,

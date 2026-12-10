@@ -1,8 +1,8 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { useActionState, useRef, useState } from 'react';
-import { formatIndianRupees } from '@cog/money';
+import { useActionState, useEffect, useRef, useState } from 'react';
+import { formatIndianRupees, formatQuantity, formatRupeesOrEmpty } from '@cog/money';
 import { Choice, Drawer, Field, Form, IdempotencyKeyField, RefusalLink, submitKeeping, useResetAfterSaving, type ActionState } from '@cog/design-system';
 import { PRICED_IDLE } from '@cog/design-system';
 import { createOrder, editOrderLines, priceOrder, renameOrder } from './actions';
@@ -18,6 +18,26 @@ import { createOrder, editOrderLines, priceOrder, renameOrder } from './actions'
  * order's value. Here "Price it" asks the server, and the answer that appears
  * is the answer that will be stored.
  */
+interface BoqImportOption {
+  readonly id: string;
+  readonly section: string;
+  readonly itemNo: string;
+  readonly description: string;
+  readonly uom: string;
+  readonly remainingMicros: string;
+  readonly costRate: string | null;
+}
+
+interface OrderLineDraft {
+  readonly key: number;
+  readonly description: string;
+  readonly hsnSac: string;
+  readonly quantity: string;
+  readonly unit: string;
+  readonly unitRate: string;
+  readonly gstPct: string;
+}
+
 export function NewOrderForm({
   vendors,
   projects,
@@ -31,7 +51,17 @@ export function NewOrderForm({
   /** The project the address named (`?projectId=`, from the top bar's New menu inside a project): chosen when it is one of the options. */
   defaultProjectId?: string | undefined;
 }): ReactNode {
-  const [rowCount, setRowCount] = useState(1);
+  const initialProject =
+    defaultProjectId !== undefined && projects.some(([id]) => id === defaultProjectId) ? defaultProjectId : '';
+  const [selectedProjectId, setSelectedProjectId] = useState(initialProject);
+  const [boqState, setBoqState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [retry, setRetry] = useState(0);
+  const [boqItems, setBoqItems] = useState<readonly BoqImportOption[]>([]);
+  const [selectedBoqId, setSelectedBoqId] = useState('');
+  const [nextKey, setNextKey] = useState(1);
+  const [lines, setLines] = useState<readonly OrderLineDraft[]>([
+    { key: 0, description: '', hsnSac: '', quantity: '1', unit: '', unitRate: '', gstPct: '18' },
+  ]);
   const [pressed, setPressed] = useState<'price' | 'create'>('create');
   const [priced, priceAction, pricing] = useActionState(priceOrder, PRICED_IDLE);
   const [created, createAction, creating] = useActionState(createOrder, PRICED_IDLE);
@@ -40,7 +70,60 @@ export function NewOrderForm({
   const price = useRef<HTMLButtonElement>(null);
   useResetAfterSaving(formRef, creating, created);
 
-  const rows = Array.from({ length: rowCount }, (_, index) => index);
+  useEffect(() => {
+    let active = true;
+    setBoqState('loading');
+    setBoqItems([]);
+    setSelectedBoqId('');
+    if (!selectedProjectId) {
+      setBoqItems([]);
+      setSelectedBoqId('');
+      return;
+    }
+    fetch(`/api/boq-items?projectId=${encodeURIComponent(selectedProjectId)}`)
+      .then((res) => {
+        if (!res.ok) throw new Error('BOQ unavailable');
+        return res.json();
+      })
+      .then((data: { items?: BoqImportOption[] }) => {
+        if (!active) return;
+        if (!Array.isArray(data.items)) throw new Error('Invalid BOQ');
+        setBoqItems(data.items);
+        setBoqState('ready');
+        setSelectedBoqId('');
+      })
+      .catch(() => {
+        if (active) setBoqState('error');
+      });
+    return () => {
+      active = false;
+    };
+  }, [selectedProjectId, retry]);
+
+  const importBoqLine = () => {
+    const item = boqItems.find((b) => b.id === selectedBoqId);
+    if (!item || BigInt(item.remainingMicros) <= 0n || boqState !== 'ready') return;
+    const qty = formatQuantity(item.remainingMicros);
+    const rate = item.costRate === null ? '' : formatRupeesOrEmpty(item.costRate);
+    setSelectedBoqId('');
+    const drafted: OrderLineDraft = {
+      key: nextKey,
+      description: `${item.section} ${item.itemNo} — ${item.description}`.slice(0, 500),
+      hsnSac: '',
+      quantity: qty,
+      unit: item.uom,
+      unitRate: rate,
+      gstPct: '18',
+    };
+    setNextKey((k) => k + 1);
+    setLines((prev) => {
+      if (prev.length === 1 && prev[0]?.description.trim() === '' && prev[0]?.unitRate.trim() === '') {
+        return [drafted];
+      }
+      return [...prev, drafted];
+    });
+  };
+
   // the totals of whichever the person pressed last: "Price it" after a create replaces the created order's (CF-PO-06)
   const totals = pressed === 'price' ? (priced.totals ?? created.totals) : (created.totals ?? priced.totals);
 
@@ -65,22 +148,65 @@ export function NewOrderForm({
           label={projectRequired ? 'Project' : 'Project (optional)'}
           required={projectRequired}
           options={projects}
-          {...(defaultProjectId !== undefined && projects.some(([id]) => id === defaultProjectId) ? { defaultValue: defaultProjectId } : {})}
+          defaultValue={selectedProjectId}
+          onChange={(val) => {
+            if (val === selectedProjectId) return;
+            setSelectedBoqId('');
+            setBoqItems([]);
+            setBoqState('loading');
+            setSelectedProjectId(val);
+          }}
           hint={
             projectRequired
               ? 'Your role reaches only the projects you are on, so an order must be on one of them.'
-              : 'Attaching the order is what lets spend group by project id rather than by a LIKE on a name (PROJ-02).'
+              : 'Choose a project to import BOQ lines and track this order against its budget.'
           }
         />
         <Field
           name="number"
           label="Order number (optional)"
-          hint="Leave blank and the server allocates the next one, reserving it in the same transaction."
+          hint="Leave blank to assign the next order number automatically."
         />
       </div>
 
+      {selectedProjectId ? (
+        <div className="row">
+          <div className="field">
+            <label htmlFor="boq-import-select">Import line from project BOQ</label>
+            <select
+              id="boq-import-select"
+              disabled={boqState !== 'ready' || !boqItems.length}
+              value={selectedBoqId}
+              onChange={(e) => setSelectedBoqId(e.target.value)}
+            >
+              <option value="">
+                {boqState === 'loading' ? 'Loading BOQ…' : boqState === 'error' ? 'BOQ unavailable' : boqItems.length === 0 ? 'No BOQ items on this project' : 'Select a BOQ line to import…'}
+              </option>
+              {boqItems.map((b) => (
+                <option key={b.id} value={b.id} disabled={BigInt(b.remainingMicros) <= 0n}>
+                  {b.section} {b.itemNo} — {b.description.slice(0, 60)} ({formatQuantity(b.remainingMicros)} {b.uom} left)
+                </option>
+              ))}
+            </select>
+          </div>
+          <button
+            type="button"
+            className="btn"
+            disabled={!selectedBoqId}
+            onClick={importBoqLine}
+          >
+            Import BOQ line
+          </button>
+          {boqState === 'error' ? (
+            <div role="alert">Could not load the BOQ. <button type="button" className="btn" onClick={() => setRetry((n) => n + 1)}>Retry</button></div>
+          ) : boqItems.length > 0 ? (
+            <p className="hint">Fully ordered lines are disabled. Enter the vendor rate where the BOQ has no cost rate.</p>
+          ) : null}
+        </div>
+      ) : null}
+
       <div className="tbl-wrap">
-        <table className="tbl">
+        <table className="tbl" data-stack="fields">
           <thead>
             <tr>
               <th>Description</th>
@@ -92,38 +218,41 @@ export function NewOrderForm({
             </tr>
           </thead>
           <tbody>
-            {rows.map((index) => (
-              <tr key={index}>
-                <td>
-                  <input name="lineDescription" aria-label={`Line ${index + 1} description`} />
+            {lines.map((line, index) => (
+              <tr key={line.key}>
+                <td data-label="Description">
+                  <input name="lineDescription" defaultValue={line.description} aria-label={`Line ${index + 1} description`} />
                 </td>
-                <td>
-                  <input name="lineHsnSac" size={8} aria-label={`Line ${index + 1} HSN or SAC`} />
+                <td data-label="HSN/SAC">
+                  <input name="lineHsnSac" defaultValue={line.hsnSac} size={8} aria-label={`Line ${index + 1} HSN or SAC`} />
                 </td>
-                <td>
+                <td data-label="Quantity">
                   <input
                     name="lineQuantity"
                     size={8}
-                    defaultValue="1"
+                    defaultValue={line.quantity}
                     aria-label={`Line ${index + 1} quantity`}
                   />
                 </td>
-                <td>
-                  <input name="lineUnit" size={5} maxLength={24} placeholder="nos" aria-label={`Line ${index + 1} unit of measure`} />
+                <td data-label="Unit">
+                  <input name="lineUnit" defaultValue={line.unit} size={5} maxLength={24} placeholder="nos" aria-label={`Line ${index + 1} unit of measure`} />
                 </td>
-                <td>
+                <td data-label="Unit rate">
                   <input
-                    name="lineUnitRate"
+                    name="lineUnitRate" required
+                    defaultValue={line.unitRate}
                     size={10}
                     placeholder="0.00"
                     aria-label={`Line ${index + 1} unit rate`}
                   />
                 </td>
-                <td>
+                <td data-label="GST %">
                   <input
                     name="lineGstPct"
-                    size={5}
-                    defaultValue="18"
+                    size={6}
+                    list="po-gst-rates"
+                    defaultValue={line.gstPct}
+                    placeholder="0"
                     aria-label={`Line ${index + 1} GST rate`}
                   />
                 </td>
@@ -132,13 +261,34 @@ export function NewOrderForm({
           </tbody>
         </table>
       </div>
+      <datalist id="po-gst-rates">
+        <option value="0" />
+        <option value="5" />
+        <option value="12" />
+        <option value="18" />
+        <option value="28" />
+      </datalist>
 
       <div className="actions">
-        <button type="button" className="btn" onClick={() => setRowCount(rowCount + 1)}>
+        <button
+          type="button"
+          className="btn"
+          onClick={() => {
+            setLines((prev) => [
+              ...prev,
+              { key: nextKey, description: '', hsnSac: '', quantity: '1', unit: '', unitRate: '', gstPct: '18' },
+            ]);
+            setNextKey((k) => k + 1);
+          }}
+        >
           Add a line
         </button>
-        {rowCount > 1 ? (
-          <button type="button" className="btn" onClick={() => setRowCount(rowCount - 1)}>
+        {lines.length > 1 ? (
+          <button
+            type="button"
+            className="btn"
+            onClick={() => setLines((prev) => prev.slice(0, -1))}
+          >
             Remove the last line
           </button>
         ) : null}
@@ -159,9 +309,7 @@ export function NewOrderForm({
               <dd className="num">{formatIndianRupees(totals.gross)}</dd>
             </dl>
             <p className="muted u-mb0">
-              Gross is taxable plus GST. It is <strong>not</strong> net of TDS — PO-23: the
-              legacy stores <code>subt + gstSum - tdsAmt</code> as the order value, so every
-              existing row is net of a deduction that has not been made.
+              Gross is taxable value plus GST. TDS is deducted at payment time, not subtracted from the PO gross value.
             </p>
           </div>
         </div>
@@ -183,7 +331,7 @@ export function NewOrderForm({
 
       <div className="actions">
         <button ref={price} type="submit" className="btn" formAction={priceAction} disabled={pricing || creating}>
-          {pricing ? 'Pricing…' : 'Price it'}
+          {pricing ? 'Calculating...' : 'Calculate total'}
         </button>
         <button type="submit" className="btn primary" formAction={createAction} disabled={creating}>
           {creating ? 'Creating…' : 'Create a draft order'}
@@ -255,7 +403,7 @@ export function EditOrderLinesButton({
       <button type="button" className="btn" onClick={() => setOpen(true)}>
         Edit lines
       </button>
-      <Drawer title="Edit lines" sub={number} open={open} onClose={() => setOpen(false)}>
+      <Drawer title="Edit lines" sub={number} open={open} wide onClose={() => setOpen(false)}>
         <EditLinesForm id={id} number={number} version={version} vendorId={vendorId} vendors={vendors} lines={lines} onSaved={() => setOpen(false)} />
       </Drawer>
     </>
@@ -293,48 +441,61 @@ function EditLinesForm({
       <input type="hidden" name="expectedVersion" defaultValue={String(version)} />
       <input type="hidden" name="number" defaultValue={number} />
       <Choice name="vendorId" label="Vendor" required options={options} defaultValue={vendorId} />
-      <div className="tbl-wrap">
-        <table className="tbl">
-          <thead>
-            <tr>
-              <th>Description</th>
-              <th>HSN/SAC</th>
-              <th className="num">Quantity</th>
-              <th>Unit</th>
-              <th className="num">Unit rate</th>
-              <th className="num">GST %</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map(({ index, line }) => (
-              <tr key={index}>
-                <td>
-                  <input name="lineDescription" defaultValue={line?.description ?? ''} aria-label={`Line ${index + 1} description`} />
-                  <input type="hidden" name="lineTrade" defaultValue={line?.tradeCode ?? ''} />
-                  {/* which of the order's lines this row is, so its BOQ link stays with it (CF-PO-03); a row added is none */}
-                  <input type="hidden" name="lineNo" defaultValue={line === undefined ? '' : String(line.lineNo)} />
-                </td>
-                <td>
-                  <input name="lineHsnSac" size={8} defaultValue={line?.hsnSac ?? ''} aria-label={`Line ${index + 1} HSN or SAC`} />
-                </td>
-                <td>
-                  <input name="lineQuantity" size={8} defaultValue={line?.quantity ?? '1'} aria-label={`Line ${index + 1} quantity`} />
-                </td>
-                <td>
-                  <input name="lineUnit" size={5} maxLength={24} placeholder="nos" defaultValue={line?.uom ?? ''} aria-label={`Line ${index + 1} unit of measure`} />
-                </td>
-                <td>
-                  <input name="lineUnitRate" size={10} placeholder="0.00" defaultValue={line?.unitRate ?? ''} aria-label={`Line ${index + 1} unit rate`} />
-                </td>
-                <td>
-                  <input name="lineGstPct" size={5} defaultValue={line?.gstPct ?? '18'} aria-label={`Line ${index + 1} GST rate`} />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      <datalist id="po-edit-gst-rates">
+        <option value="0" />
+        <option value="5" />
+        <option value="12" />
+        <option value="18" />
+        <option value="28" />
+      </datalist>
+      <div className="stack">
+        {rows.map(({ index, line }) => (
+          <div key={index} className="card">
+            <div className="card-b stack">
+              <div className="field">
+                <label htmlFor={`edit-desc-${index}`}>Line {index + 1} description</label>
+                <input
+                  id={`edit-desc-${index}`}
+                  name="lineDescription"
+                  defaultValue={line?.description ?? ''}
+                  placeholder="Clear description to remove this line"
+                />
+                <input type="hidden" name="lineTrade" defaultValue={line?.tradeCode ?? ''} />
+                <input type="hidden" name="lineNo" defaultValue={line === undefined ? '' : String(line.lineNo)} />
+              </div>
+              <div className="row">
+                <div className="field">
+                  <label htmlFor={`edit-hsn-${index}`}>HSN / SAC</label>
+                  <input id={`edit-hsn-${index}`} name="lineHsnSac" defaultValue={line?.hsnSac ?? ''} />
+                </div>
+                <div className="field">
+                  <label htmlFor={`edit-qty-${index}`}>Quantity</label>
+                  <input id={`edit-qty-${index}`} name="lineQuantity" defaultValue={line?.quantity ?? '1'} />
+                </div>
+                <div className="field">
+                  <label htmlFor={`edit-unit-${index}`}>Unit</label>
+                  <input id={`edit-unit-${index}`} name="lineUnit" maxLength={24} placeholder="nos" defaultValue={line?.uom ?? ''} />
+                </div>
+                <div className="field">
+                  <label htmlFor={`edit-rate-${index}`}>Unit rate</label>
+                  <input id={`edit-rate-${index}`} name="lineUnitRate" placeholder="0.00" defaultValue={line?.unitRate ?? ''} />
+                </div>
+                <div className="field">
+                  <label htmlFor={`edit-gst-${index}`}>GST % (0 for tax-free)</label>
+                  <input
+                    id={`edit-gst-${index}`}
+                    name="lineGstPct"
+                    list="po-edit-gst-rates"
+                    placeholder="0"
+                    defaultValue={line?.gstPct ?? '18'}
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+        ))}
       </div>
-      <p className="muted">Clear a line's description to remove it. The totals are the server's, shown on the order once the lines are saved.</p>
+      <p className="muted">Clear a line's description to remove it. Enter 0 in GST % for tax-free items. The totals are the server's, shown on the order once the lines are saved.</p>
       <div className="actions">
         <button type="button" className="btn" onClick={() => setExtra(extra + 1)}>
           Add a line

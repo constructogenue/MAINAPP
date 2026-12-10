@@ -22,13 +22,14 @@ export default async function SignInPage({
   const next = typeof asked === 'string' ? asked : '/';
   return (
     <main className="signin">
-      <section className="panel">
+      <section className="card">
         <div className="card-b">
-          <h1>Construct-O-Genie</h1>
+          <div className="signin-brand">Construct-O-Genie</div>
+          <h1>Sign in</h1>
           <p className="subtitle u-mb-9">
-            Sign in to your organisation.
+            Access your projects, orders and payments.
           </p>
-          <SignInForm next={next} />
+          <SignInForm local={process.env['COG_LOCAL_REVIEW'] === '1'} next={next} />
         </div>
       </section>
     </main>

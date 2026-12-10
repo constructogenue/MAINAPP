@@ -30,7 +30,7 @@ import { identityRoutes } from '@cog/identity';
 import { siteopsRoutes } from '@cog/siteops';
 import { moduleEnabled, tenancyRoutes, type OptionalModuleKey } from '@cog/tenancy';
 import { workflowRoutes } from '@cog/workflow';
-import { createVendor, orderedOnBoqLines, purchaseOrderRoutes } from '@cog/procurement';
+import { allocateNumber, createVendor, orderedOnBoqLines, purchaseOrderRoutes } from '@cog/procurement';
 import { connectorRoutes, type ConnectorAuthenticator, type VoucherQueue } from '@cog/finance';
 import { approvalRoutes } from './api/approvals.js';
 import { askWhenBoqWaits, askWhenSent, decisionRoutes } from './api/decisions.js';
@@ -536,6 +536,25 @@ export function createApp(options: AppOptions): Hono {
       projectOpen: refuseIfReadOnly,
       // an edit of an order raised from the BOQ cannot take a line past its quantity (RPT-D-15)
       boq: { quantitiesOf: boqLineQuantities },
+      paidOf: async (tx, orderIds) => {
+        if (orderIds.length === 0) return new Map();
+        const rows = await tx.query<{ purchase_order_id: string; paid: string }>(
+          `SELECT purchase_order_id, SUM(amt)::text AS paid
+             FROM (
+               SELECT purchase_order_id, gross_amount AS amt
+                 FROM finance.vendor_payments
+                WHERE purchase_order_id = ANY($1::uuid[])
+               UNION ALL
+               SELECT purchase_order_id, requested_amount AS amt
+                 FROM finance.payment_requests
+                WHERE purchase_order_id = ANY($1::uuid[])
+                  AND stage = 'remitted'
+             ) combined
+            GROUP BY purchase_order_id`,
+          [orderIds],
+        );
+        return new Map(rows.map((r) => [r.purchase_order_id, r.paid]));
+      },
     }),
   );
   // a client's approval recorded by staff names its evidence, judged before anything is written; then the audit row
@@ -548,8 +567,20 @@ export function createApp(options: AppOptions): Hono {
   internal.use('/projects/:projectId/boq/:itemId', askWhenBoqWaits());
   // the move to handed over is the handover while the tenant has Handover on (RPT-D-22)
   // and the BOQ read says what each line has on order, which procurement holds (J-04)
-  internal.route('/projects', projectRoutes({ handoverOn: (tx) => moduleEnabled(tx, 'handover'), orderedOf: (tx, ids) => orderedOnBoqLines(tx, ids, null) }));
-internal.route('/clients', clientRoutes());
+  internal.route(
+    '/projects',
+    projectRoutes({
+      handoverOn: (tx) => moduleEnabled(tx, 'handover'),
+      orderedOf: (tx, ids) => orderedOnBoqLines(tx, ids, null),
+      allocateNumber: async (tx, ctx, kind) => (await allocateNumber(tx, ctx, kind)).number,
+    }),
+  );
+  internal.route(
+    '/clients',
+    clientRoutes({
+      allocateCustomerNumber: async (tx, ctx) => (await allocateNumber(tx, ctx, 'customer')).number,
+    }),
+  );
   // a task is assigned to a staff login, checked here because workflow may not read identity (CF-NEW-04)
   // an approval history is read for a record this tenant has (CF-RG-43)
   internal.use('/workflow/history/:entityType/:entityId', historyOfRecord());

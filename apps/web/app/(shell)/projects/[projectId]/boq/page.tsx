@@ -1,13 +1,16 @@
+import { projectForRender } from '../../../../../lib/project-for-render';
 import type { ReactNode } from 'react';
 import { API_ROUTES } from '@cog/contracts';
 import { apiAsCaller } from '../../../../../lib/api';
 import { terms } from '../../../../../lib/terms';
 import { load, Notice, Pill } from '@cog/design-system';
+import { formatBasisPoints } from '@cog/money';
 import { Absent, Empty, Icon, MoneyExact, Section, Refusal, StatRow, Stat, UnreachableState } from '@cog/design-system';
 import Link from 'next/link';
 import { AddBoqLineForm } from './forms';
+import { BulkImportBoqDrawer } from './bulk-import-drawer';
 import { LinesTable } from './lines-table';
-import { mayExportLists } from '../../../../../lib/may-export';
+import { myEntitlements, mayExportLists } from '../../../../../lib/may-export';
 import { ProjectHead, isReadOnly } from '../header';
 
 export const dynamic = 'force-dynamic';
@@ -46,13 +49,14 @@ export default async function BoqPage({
   const { projectId } = await params;
   const asked = (await searchParams)['new'] === '1';
   const client = await apiAsCaller();
-  const t = await terms();
 
-  const [boq, vendors, me] = await Promise.all([
+  const [t, boq, vendors, me, owner] = await Promise.all([
+    terms(),
     load(client, API_ROUTES.projectBoq, { params: { projectId } }),
     // a lookup: the widest window the endpoint allows
     load(client, API_ROUTES.listVendors, { query: { limit: '200' } }),
-    load(client, API_ROUTES.myEntitlements, {}),
+    myEntitlements(),
+    projectForRender(projectId),
   ]);
   // raising an order from the lines needs the Orders module and `create_po`, which the server holds the line on
   const canOrder = me.kind === 'ok' && me.data.modules.includes('purchase_orders') && me.data.actions.includes('create_po');
@@ -69,7 +73,7 @@ export default async function BoqPage({
       : [];
 
   // a project no longer worked takes no line: the header drops its primary, and so does the rest of the page (CF-RG-19)
-  const owner = await load(client, API_ROUTES.getProject, { params: { projectId } });
+
   const worked = owner.kind !== 'ok' || !isReadOnly(owner.data);
   const adding = asked && worked;
   const tradeCount = new Set(items.map((i) => i.section)).size;
@@ -90,12 +94,16 @@ export default async function BoqPage({
         help="Price the job line by line, and see the margin the moment every line carries a cost rate."
         actions={
           <div className="row">
+            {worked ? <BulkImportBoqDrawer projectId={projectId} /> : null}
             <Link className="btn" href={`/projects/${projectId}/takeoff`}>
               Takeoff
             </Link>
             <Link className="btn" href="/estimation">
               Rate analysis
             </Link>
+            {me.kind === 'ok' && me.data.modules.includes('purchase_orders') ? (
+              <Link className="btn" href={`/projects/${projectId}/orders`}>Project orders</Link>
+            ) : null}
             {(await mayExportLists()) ? (
               <a className="btn" href={`/export/boq?projectId=${projectId}`}>
                 <Icon name="download" />
@@ -104,12 +112,12 @@ export default async function BoqPage({
             ) : null}
           </div>
         }
-        primary={
+        primary={worked ? (
           <Link className="btn primary" href={`/projects/${projectId}/boq?new=1#add-line`}>
             <Icon name="plus" />
             Add a line
           </Link>
-        }
+        ) : undefined}
       />
       {awaiting === 0 ? null : declined !== undefined ? (
         <Notice tone="warn" title={`Declined at ${declined.stageName}, with ${awaiting === 1 ? 'one line' : `${String(awaiting)} lines`} still waiting`}>
@@ -120,11 +128,21 @@ export default async function BoqPage({
           Nothing can be ordered against {awaiting === 1 ? 'it' : 'them'} until it has been through <Link href="/approvals">Approvals</Link>.
         </Notice>
       )}
-      <StatRow n={3}>
+      <StatRow>
         <Stat
-          label="Client value"
+          label="Basic Total (Pre-tax)"
           value={<MoneyExact wire={totals.value} />}
           delta={{ direction: 'flat', figure: `${totals.lineCount} lines`, period: `· ${tradeCount} trades` }}
+        />
+        <Stat
+          label={`GST (${formatBasisPoints(totals.taxRateBp ?? 1800)})`}
+          value={<MoneyExact wire={totals.gstAmount ?? '0'} />}
+          delta={{ direction: 'flat', figure: 'Tax on basic value', period: '' }}
+        />
+        <Stat
+          label="Grand Total (incl. Tax)"
+          value={<MoneyExact wire={totals.totalWithTax ?? totals.value} />}
+          delta={{ direction: 'flat', figure: 'Basic + GST', period: '' }}
         />
         <Stat
           internal

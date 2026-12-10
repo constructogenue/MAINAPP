@@ -4,7 +4,7 @@ import { Fragment, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { formatQuantity } from '@cog/money';
-import { BulkBar, Drawer, Money, MoneyExact, RowKebab, useRowSelection } from '@cog/design-system';
+import { BulkBar, Drawer, Money, MoneyExact, Pill, RowKebab, useRowSelection } from '@cog/design-system';
 import { withoutSelection } from '../../../../../lib/read-only-rows';
 import { DeleteLineButton } from './delete';
 import { RaiseOrderFromBoq, orderableLine, type BoqRow } from './forms';
@@ -46,7 +46,14 @@ export function LinesTable({
 }): ReactNode {
   const router = useRouter();
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const ids = rows.map((r) => r.id);
+  const [search, setSearch] = useState('');
+  const [coverage, setCoverage] = useState('');
+  const query = search.trim().toLowerCase();
+  const visibleRows = rows.filter((row) =>
+    (query === '' || `${row.section} ${row.itemNo} ${row.description}`.toLowerCase().includes(query)) &&
+    (coverage === '' || coverage === orderCoverage(row)),
+  );
+  const ids = visibleRows.map((r) => r.id);
   const selection = useRowSelection(ids, (id) => router.push(`/projects/${projectId}/boq/${id}`));
   const selectedRows = rows.filter((r) => selection.selected.has(r.id));
   // a project no longer worked takes no order from its lines, so nothing on it is selected: no check column and no bar are
@@ -70,6 +77,35 @@ export function LinesTable({
 
   return (
     <>
+      <div className="work-list-controls" role="group" aria-label="Filter BOQ lines">
+        <label className="field">
+          <span>Find a line</span>
+          <input type="search" value={search} placeholder="Item, number or trade" onChange={(event) => {
+            selection.clear();
+            setSearch(event.target.value);
+          }} />
+        </label>
+        <label className="field">
+          <span>Order coverage</span>
+          <select value={coverage} onChange={(event) => {
+            selection.clear();
+            setCoverage(event.target.value);
+          }}>
+            <option value="">All lines</option>
+            <option value="none">Unordered</option>
+            <option value="partial">Partly ordered</option>
+            <option value="full">Fully ordered</option>
+          </select>
+        </label>
+        {search || coverage ? (
+          <button type="button" className="btn" onClick={() => {
+            selection.clear();
+            setSearch('');
+            setCoverage('');
+          }}>Clear filters</button>
+        ) : null}
+        <output className="muted">{visibleRows.length} of {rows.length} lines</output>
+      </div>
       {selecting ? (
         <BulkBar count={selection.selected.size} onClear={selection.clear} clearLabel="Clear selection">
           {canOrder ? (
@@ -103,7 +139,10 @@ export function LinesTable({
             </tr>
           </thead>
           <tbody>
-            {rows.map((row) => {
+            {visibleRows.length === 0 ? (
+              <tr className="group"><td colSpan={selecting ? 9 : 8}>No BOQ lines match these filters.</td></tr>
+            ) : null}
+            {visibleRows.map((row) => {
               const groupHeader =
                 row.section !== lastSection ? (
                   <tr className="group" key={`group-${row.section}-${row.id}`}>
@@ -141,11 +180,14 @@ export function LinesTable({
                         {formatQuantity(row.quantityMicros)} {row.uom} · <Money wire={row.rate} />
                       </span>
                     </td>
-                    <td className="num p2" data-p="3">
+                    <td className="num p2" data-p="3" data-label="Quantity">
                       {formatQuantity(row.quantityMicros)} {row.uom}
                     </td>
-                    <td className="num p3" data-p="4" data-label="Ordered">
+                    <td className="num p3" data-p="3" data-label="Ordered">
                       {row.orderedMicros === '0' ? <span className="muted">None</span> : `${formatQuantity(row.orderedMicros)} ${row.uom}`}
+                      {orderCoverage(row) === 'partial' ? (
+                        <span className="sub"><Pill tone="warn">{formatQuantity(row.remainingMicros)} {row.uom} remaining</Pill></span>
+                      ) : null}
                     </td>
                     <td className="num p2" data-p="3" data-label="Client rate">
                       <Money wire={row.rate} />
@@ -196,7 +238,7 @@ export function LinesTable({
           </tbody>
           <tfoot>
             <tr>
-              <td colSpan={selecting ? 7 : 6}>Client value, calculated for you</td>
+              <td colSpan={selecting ? 7 : 6}>Total client value for all BOQ lines</td>
               <td className="num">
                 <MoneyExact wire={clientValue} />
               </td>
@@ -222,4 +264,9 @@ export function LinesTable({
       </Drawer>
     </>
   );
+}
+
+function orderCoverage(row: BoqRow): 'none' | 'partial' | 'full' {
+  if (row.orderedMicros === '0') return 'none';
+  return row.remainingMicros === '0' ? 'full' : 'partial';
 }

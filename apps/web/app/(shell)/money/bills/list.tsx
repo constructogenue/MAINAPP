@@ -38,7 +38,7 @@ import { openedById } from '../../../../lib/opened-by-id';
 import { Unopened } from '../../../_components/unopened';
 import { columnsIn, terms } from '../../../../lib/terms';
 import { exportHref } from '../../../../lib/export';
-import { mayExportLists } from '../../../../lib/may-export';
+import { myEntitlements, mayExportLists } from '../../../../lib/may-export';
 import { applied, listAddress, pageSizeOf, SAVED_VIEW_ID, withView } from '../../../../lib/lists';
 import { pageLinks, pageState } from '../../../../lib/paging';
 import { chooseColumns } from '../../../actions/preferences';
@@ -102,19 +102,19 @@ function billCount(count: number): string {
 
 export async function BillsList({ params: raw, project }: { params: Record<string, string | undefined>; project: Project | null }): Promise<ReactNode> {
   const client = await apiAsCaller();
-  const t = await terms();
+
   const LIST = project === null ? 'bills' : 'project-bills';
   const BASE = project === null ? '/money/bills' : `/projects/${project.id}/bills`;
   const KEYS = project === null ? FIRM_KEYS : PROJECT_KEYS;
-  const COLUMNS = columnsIn(project === null ? FIRM_COLUMNS : FIRM_COLUMNS.map((c) => (c.key === 'project' ? { ...c, label: 'Order' } : c)), t);
+
 
   // `?view=<uuid>` is a saved view (the menu and saving navigate there); `?view=paid` is the bill view. A uuid is never a bill
   // view, so it is read as the saved view and left out of the address the criteria are filled into: the view's own `view`
   // (its bill view) then fills it (CF-MNY-07)
   const savedByAddress = SAVED_VIEW_ID.test(raw['view'] ?? '');
   const viewId = savedByAddress ? (raw['view'] ?? null) : (raw['saved'] ?? null);
-  const views = await load(client, API_ROUTES.savedViews, { query: { list: LIST } });
-  const saved = viewId === null || views.kind !== 'ok' ? null : (views.data.items.find((v) => v.id === viewId) ?? null);
+  const viewsRead = load(client, API_ROUTES.savedViews, { query: { list: LIST } });
+  const saved = viewId === null ? null : await viewsRead.then((views) => views.kind !== 'ok' ? null : (views.data.items.find((v) => v.id === viewId) ?? null));
   const params = withView(savedByAddress ? { ...raw, view: undefined } : raw, saved?.criteria ?? null);
 
   const view: View = VIEWS.find(([key]) => key === params['view'])?.[0] ?? 'due';
@@ -127,7 +127,9 @@ export async function BillsList({ params: raw, project }: { params: Record<strin
   const paging = pageState(params, '', limit);
   const openId = params['bill'] ?? null;
 
-  const [list, ageing, vendors, projects, prefs, me] = await Promise.all([
+  const [t, views, list, ageing, vendors, projects, prefs, me] = await Promise.all([
+    terms(),
+    viewsRead,
     load(client, API_ROUTES.listBills, {
       query: { ...paging.query, view, ...(vendorFilter === '' ? {} : { vendorId: vendorFilter }), ...(projectFilter === '' ? {} : { projectId: projectFilter }), ...(q === '' ? {} : { q }) },
     }),
@@ -135,8 +137,9 @@ export async function BillsList({ params: raw, project }: { params: Record<strin
     load(client, API_ROUTES.listVendors, { query: { limit: '200' } }),
     project === null ? load(client, API_ROUTES.listProjects, { query: { limit: '200' } }) : null,
     load(client, API_ROUTES.preferences, {}),
-    load(client, API_ROUTES.myEntitlements, {}),
+    myEntitlements(),
   ]);
+  const COLUMNS = columnsIn(project === null ? FIRM_COLUMNS : FIRM_COLUMNS.map((c) => (c.key === 'project' ? { ...c, label: 'Order' } : c)), t);
   const { hrefFor, perPageHrefs, clearAll, criteria } = listAddress(BASE, params, KEYS, [], saved?.id);
 
   if (list.kind === 'unreachable') return <UnreachableState />;

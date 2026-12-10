@@ -29,10 +29,10 @@ export async function createChangeOrder(
   _previous: ActionState,
   form: FormData,
 ): Promise<ActionState> {
-  const number = text(form, 'number');
+  const number = optionalText(form, 'number');
   const title = text(form, 'title');
-  if (number.length === 0 || title.length === 0) {
-    return failed('A number and a title are both required.');
+  if (title.length === 0) {
+    return failed('A title is required.');
   }
 
   let costImpact: string;
@@ -49,7 +49,7 @@ export async function createChangeOrder(
     params: { projectId },
     body: {
       projectId,
-      number,
+      ...(number === undefined ? {} : { number }),
       title,
       costImpact,
       ...(optionalText(form, 'description') === undefined

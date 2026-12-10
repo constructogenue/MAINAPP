@@ -129,7 +129,7 @@ export default async function ClientsPage({
         ) : undefined
       }
       primary={
-        <div className="row">
+        <>
           <Link className="btn" href="/settings/client-access">
             Client portal access
           </Link>
@@ -137,7 +137,7 @@ export default async function ClientsPage({
             <Icon name="plus" />
             New client
           </Link>
-        </div>
+        </>
       }
       tabs={statusTabs}
     />

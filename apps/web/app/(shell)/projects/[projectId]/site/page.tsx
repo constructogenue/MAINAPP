@@ -1,3 +1,4 @@
+import { projectForRender } from '../../../../../lib/project-for-render';
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { API_ROUTES } from "@cog/contracts";
@@ -61,7 +62,7 @@ export default async function ProjectSitePage({
     load(client, API_ROUTES.listSiteIssues, {
       query: { ...issuePaging.query, projectId, status: "open" },
     }),
-    load(client, API_ROUTES.getProject, { params: { projectId } }),
+    projectForRender(projectId),
     load(client, API_ROUTES.listDocuments, { query: { projectId, limit: "20" } }),
   ]);
   // a project handed over, closed or lost takes no report, filing or issue: the server refuses each, so nothing offers one

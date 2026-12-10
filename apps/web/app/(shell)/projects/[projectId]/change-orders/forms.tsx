@@ -20,7 +20,7 @@ export function NewChangeOrderForm({ projectId }: { projectId: string }): ReactN
       pendingLabel="Raising…"
     >
       <div className="row">
-        <Field name="number" label="Variation number" required />
+        <Field name="number" label="Variation / Order number" placeholder="Auto-generated if blank" />
         <Field name="title" label="Title" required />
         <MoneyField
           name="costImpact"

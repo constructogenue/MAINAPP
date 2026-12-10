@@ -97,10 +97,10 @@ export const NAV_FIRM: readonly NavNode[] = [
     link('/crm', 'Leads'),
     // the rate library (/estimation) is not drawn under Sales: it stays reachable by its address (CF-TST-01, N-15)
   ]),
-  section('projects', 'Projects', 'projects', [link('/projects', 'All projects'), link('/clients', 'Clients'), link('/documents', 'Documents')]),
+  section('projects', 'Projects', 'projects', [link('/projects', 'All projects'), link('/boq', 'BOQ'), link('/clients', 'Clients'), link('/documents', 'Documents')]),
   // what the firm buys and holds, under one head in both menus: the project's Procurement holds the same pages (CF-TST-05)
   section('procurement', 'Procurement', 'cart', [
-    link('/purchase-orders', 'Orders', { count: 'unchecked', say: 'received and not checked' }),
+    link('/purchase-orders', 'Purchase Orders', { count: 'unchecked', say: 'received and not checked' }),
     link('/inventory', 'Stock', { count: 'low', say: 'below their reorder level' }),
     link('/vendors', 'Vendors'),
     link('/vendors/rate-contracts', 'Agreed rates', { count: 'expiring', say: 'ending within 30 days' }),
@@ -110,11 +110,10 @@ export const NAV_FIRM: readonly NavNode[] = [
     link('/site-controls', 'Measurements & imprest'),
   ]),
   section('money', 'Money', 'rupee', [
+    link('/money/client-billing', 'Client billing'),
     link('/money/bills', 'Bills', { count: 'overdue', say: 'past their due date' }),
     link('/money/payments', 'Payments'),
     link('/money/tds', 'Tax deducted'),
-    link('/money/client-billing', 'Client billing'),
-    link('/retention', 'Retention'),
   ]),
   link('/reports', 'Reports', { icon: 'chart' }),
 ];
@@ -143,7 +142,7 @@ export const NAV_PROJECT: readonly NavNode[] = [
   ]),
   // the project's buying under the head the firm's has, with its procurement plan (CF-TST-05)
   section('procurement', 'Procurement', 'cart', [
-    link('/projects/[projectId]/orders', 'Orders'),
+    link('/projects/[projectId]/orders', 'Purchase Orders'),
     link('/projects/[projectId]/procurement', 'Plan'),
     link('/projects/[projectId]/stock', 'Stock'),
   ]),

@@ -70,6 +70,9 @@ export function lineCost(line: BoqLine): Paise {
 export interface BoqTotals {
   readonly lineCount: number;
   readonly value: Paise;
+  readonly taxRateBp: number;
+  readonly gstAmount: Paise;
+  readonly totalWithTax: Paise;
   /** Present only when EVERY line carries a cost rate. */
   readonly cost: Paise | null;
   readonly margin: Paise | null;
@@ -101,18 +104,20 @@ export function sectionTotals(rows: ReadonlyArray<{ readonly section: string; re
  * were missing. The legacy fills the gap with the 78% guess instead, which
  * makes the number look complete.
  */
-export function boqTotals(lines: readonly BoqLine[]): BoqTotals {
+export function boqTotals(lines: readonly BoqLine[], taxRateBp = 1800): BoqTotals {
   const value = sum(lines.map(lineAmount));
+  const gstAmount = roundToPaise(value * BigInt(taxRateBp), 10_000n);
+  const totalWithTax = add(value, gstAmount);
 
   const priced = lines.filter((l) => l.costRate !== undefined);
   if (priced.length !== lines.length || lines.length === 0) {
-    return { lineCount: lines.length, value, cost: null, margin: null };
+    return { lineCount: lines.length, value, taxRateBp, gstAmount, totalWithTax, cost: null, margin: null };
   }
 
   const cost = sum(
     lines.map((l) => roundToPaise((l.costRate as Paise) * l.quantity, QUANTITY_SCALE)),
   );
-  return { lineCount: lines.length, value, cost, margin: sub(value, cost) };
+  return { lineCount: lines.length, value, taxRateBp, gstAmount, totalWithTax, cost, margin: sub(value, cost) };
 }
 
 /**

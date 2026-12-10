@@ -13,6 +13,7 @@ import { ViewsMenu } from '../../_components/views-menu';
 import { ForgetParam } from '../../_components/forget-param';
 import { ProjectPageHeader } from '../projects/[projectId]/header';
 import { DocsList } from './docs-list';
+import { NewDocumentDrawer } from './new-document-drawer';
 import { RegisterDocumentForm, type RecordChoices } from './forms';
 
 const VALUE = 'Find the signed drawing or the vendor’s bill in one search, instead of asking who has the latest copy.';
@@ -42,14 +43,14 @@ export async function DocumentsVault({
   project: Project | null;
 }): Promise<ReactNode> {
   const client = await apiAsCaller();
-  const t = await terms();
+
   const listKey = project === null ? 'documents' : 'project-documents';
   const base = project === null ? '/documents' : `/projects/${project.id}/documents`;
   const keys = project === null ? (['folder', 'project', 'q'] as const) : (['folder', 'q'] as const);
 
   const viewId = params['view'] ?? null;
-  const views = await load(client, API_ROUTES.savedViews, { query: { list: listKey } });
-  const view = viewId === null || views.kind !== 'ok' ? null : (views.data.items.find((v) => v.id === viewId) ?? null);
+  const viewsRead = load(client, API_ROUTES.savedViews, { query: { list: listKey } });
+  const view = viewId === null ? null : await viewsRead.then((views) => views.kind !== 'ok' ? null : (views.data.items.find((v) => v.id === viewId) ?? null));
   const p = withView(params, view?.criteria ?? null);
 
   const q = (p['q'] ?? '').trim();
@@ -59,7 +60,9 @@ export async function DocumentsVault({
   const limit = pageSizeOf(p);
   const paging = pageState(p, '', limit);
 
-  const [documents, everyDocument, projects, me] = await Promise.all([
+  const [t, views, documents, everyDocument, projects, me] = await Promise.all([
+    terms(),
+    viewsRead,
     load(client, API_ROUTES.listDocuments, {
       query: { ...paging.query, ...(folderFilter === '' ? {} : { folder: folderFilter }), ...(q === '' ? {} : { q }), ...(projectFilter === '' ? {} : { projectId: projectFilter }) },
     }),
@@ -79,7 +82,7 @@ export async function DocumentsVault({
   const mayUpload =
     me.kind === 'ok' && me.data.actions.includes('upload_document') && (project !== null || me.data.actions.includes('see_all_projects'));
   // what the firm-level Upload can attach a file to, read only when it is drawn (CF-MNY-09)
-  const choices = p['new'] === '1' && mayUpload && project === null ? await recordChoices(client, t) : null;
+  const choices = mayUpload && project === null ? await recordChoices(client, t) : null;
   const codeOf = new Map(projects !== null && projects.kind === 'ok' ? projects.data.items.map((pr) => [pr.id, pr.code]) : []);
   const whole = everyDocument !== null && everyDocument.kind === 'ok' ? everyDocument.data.summary : documents.kind === 'ok' ? documents.data.summary : null;
   const totalCount = whole?.total ?? 0;
@@ -100,10 +103,10 @@ export async function DocumentsVault({
   const sub = documents.kind === 'ok' ? <>{totalCount} {totalCount === 1 ? 'file' : 'files'} in the vault · searchable from every screen</> : undefined;
   const more = <KebabMenu sortHrefs={[]} exportHref={(await mayExportLists()) ? exportHref('documents', { q, folder: folderFilter, project: projectFilter }, ['q', 'folder', 'project']) : undefined} refreshHref={hrefFor({})} />;
   const primary = mayUpload ? (
-    <Link className="btn primary" href={`${hrefFor({ new: '1' })}#register`}>
-      <Icon name="plus" />
-      Upload
-    </Link>
+    <NewDocumentDrawer
+      {...(project === null ? {} : { project: { id: project.id, code: project.code } })}
+      choices={choices}
+    />
   ) : undefined;
   const header =
     project === null ? (

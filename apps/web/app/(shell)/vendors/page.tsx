@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { VendorOnboardingLink } from './onboarding-link';
+import { NewVendorDrawer } from './new-vendor-drawer';
 import { API_ROUTES } from '@cog/contracts';
 import {
   type ActionState,
@@ -21,7 +22,6 @@ import {
   PageHeader,
   Refusal,
   type Row,
-  Section,
   Stat,
   StatRow,
   UnreachableState,
@@ -30,13 +30,12 @@ import {
 import { apiAsCaller } from '../../../lib/api';
 import { columnsIn, terms } from '../../../lib/terms';
 import { exportHref } from '../../../lib/export';
-import { mayExportLists } from '../../../lib/may-export';
+import { myEntitlements, mayExportLists } from '../../../lib/may-export';
 import { applied, listAddress, pageSizeOf, withView } from '../../../lib/lists';
 import { pageLinks, pageState } from '../../../lib/paging';
 import { rememberColumns } from '../../actions/preferences';
 import { ForgetParam } from '../../_components/forget-param';
 import { ViewsMenu } from '../../_components/views-menu';
-import { NewVendorForm } from './forms';
 
 export async function generateMetadata(): Promise<{ title: string }> {
   return { title: `${(await terms()).vendors} · Construct-O-Genie` };
@@ -79,11 +78,10 @@ const SORT_OF: Record<string, 'agreedRates' | 'openOrders' | 'lastOrder'> = { ra
 export default async function VendorsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }): Promise<ReactNode> {
   const raw = await searchParams;
   const client = await apiAsCaller();
-  const t = await terms();
 
   const viewId = raw['view'] ?? null;
-  const views = await load(client, API_ROUTES.savedViews, { query: { list: LIST } });
-  const view = viewId === null || views.kind !== 'ok' ? null : (views.data.items.find((v) => v.id === viewId) ?? null);
+  const viewsRead = load(client, API_ROUTES.savedViews, { query: { list: LIST } });
+  const view = viewId === null ? null : await viewsRead.then((views) => views.kind !== 'ok' ? null : (views.data.items.find((v) => v.id === viewId) ?? null));
   const params = withView(raw, view?.criteria ?? null);
 
   const statusAsked = params['status'] ?? '';
@@ -96,7 +94,9 @@ export default async function VendorsPage({ searchParams }: { searchParams: Prom
   const limit = pageSizeOf(params);
   const paging = pageState(params, '', limit);
 
-  const [vendors, prefs, me] = await Promise.all([
+  const [t, views, vendors, prefs, me] = await Promise.all([
+    terms(),
+    viewsRead,
     load(client, API_ROUTES.listVendors, {
       query: {
         ...paging.query,
@@ -106,7 +106,7 @@ export default async function VendorsPage({ searchParams }: { searchParams: Prom
       },
     }),
     load(client, API_ROUTES.preferences, {}),
-    load(client, API_ROUTES.myEntitlements, {}),
+    myEntitlements(),
   ]);
   const { hrefFor, perPageHrefs, clearAll, criteria } = listAddress(BASE, params, FILTER_KEYS);
 
@@ -169,16 +169,13 @@ export default async function VendorsPage({ searchParams }: { searchParams: Prom
         />
       }
       primary={
-        <div className="row">
+        <>
           <VendorOnboardingLink />
           <Link className="btn" href="/settings/vendor-access">
             Vendor portal access
           </Link>
-          <Link className="btn primary" href={`${hrefFor({ new: '1' })}#register-vendor`}>
-            <Icon name="plus" />
-            Add a {t.vendorLower}
-          </Link>
-        </div>
+          <NewVendorDrawer label={t.vendorLower} />
+        </>
       }
     />
   );
@@ -268,12 +265,6 @@ export default async function VendorsPage({ searchParams }: { searchParams: Prom
       <Empty
         illustration="vendors"
         title={`No ${t.vendorsLower} yet`}
-        action={
-          <Link className="btn primary" href={`${hrefFor({ new: '1' })}#register-vendor`}>
-            <Icon name="plus" />
-            Add a {t.vendorLower}
-          </Link>
-        }
       >
         Register one before raising a purchase order.
       </Empty>
@@ -362,13 +353,7 @@ export default async function VendorsPage({ searchParams }: { searchParams: Prom
         {body}
       </ListCard>
 
-      {params['new'] === '1' ? (
-        <Section bare title="Register a vendor">
-          <div className="card-b" id="register-vendor">
-            <NewVendorForm />
-          </div>
-        </Section>
-      ) : null}
+
     </>
   );
 }

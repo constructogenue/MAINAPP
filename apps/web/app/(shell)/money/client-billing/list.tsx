@@ -8,7 +8,7 @@ import { apiAsCaller } from '../../../../lib/api';
 import { openedById } from '../../../../lib/opened-by-id';
 import { Unopened } from '../../../_components/unopened';
 import { exportHref } from '../../../../lib/export';
-import { mayExportLists } from '../../../../lib/may-export';
+import { myEntitlements, mayExportLists } from '../../../../lib/may-export';
 import { applied, listAddress, pageSizeOf, withView } from '../../../../lib/lists';
 import { pageLinks, pageState } from '../../../../lib/paging';
 import { chooseColumns } from '../../../actions/preferences';
@@ -69,8 +69,8 @@ export async function ClientBillingList({ params: raw, project }: { params: Reco
   const COLUMNS = project === null ? FIRM_COLUMNS : FIRM_COLUMNS.filter((c) => c.key !== 'project');
 
   const viewId = raw['view'] ?? null;
-  const views = await load(client, API_ROUTES.savedViews, { query: { list: LIST } });
-  const view = viewId === null || views.kind !== 'ok' ? null : (views.data.items.find((v) => v.id === viewId) ?? null);
+  const viewsRead = load(client, API_ROUTES.savedViews, { query: { list: LIST } });
+  const view = viewId === null ? null : await viewsRead.then((views) => views.kind !== 'ok' ? null : (views.data.items.find((v) => v.id === viewId) ?? null));
   const params = withView(raw, view?.criteria ?? null);
 
   const projectFilter = project === null ? (params['project'] ?? '') : project.id;
@@ -82,12 +82,13 @@ export async function ClientBillingList({ params: raw, project }: { params: Reco
   const paging = pageState(params, '', limit);
   const openId = params['invoice'] ?? null;
 
-  const [list, ageing, projects, prefs, me] = await Promise.all([
+  const [views, list, ageing, projects, prefs, me] = await Promise.all([
+    viewsRead,
     load(client, API_ROUTES.listClientInvoices, { query: { ...paging.query, ...(projectFilter === '' ? {} : { projectId: projectFilter }), ...(stateFilter === '' ? {} : { state: stateFilter }), ...(q === '' ? {} : { q }) } }),
     load(client, API_ROUTES.receivablesAgeing, { query: project === null ? {} : { projectId: project.id } }),
     load(client, API_ROUTES.listProjects, { query: { limit: '200' } }),
     load(client, API_ROUTES.preferences, {}),
-    load(client, API_ROUTES.myEntitlements, {}),
+    myEntitlements(),
   ]);
   const { hrefFor, perPageHrefs, clearAll, criteria } = listAddress(BASE, params, KEYS);
 
@@ -298,6 +299,14 @@ export async function ClientBillingList({ params: raw, project }: { params: Reco
       {header}
       {pdfSaid === undefined ? null : <Notice tone="warn" title={pdfSaid}>Nothing else has changed.</Notice>}
 
+      {params['new'] === '1' && mayBill ? (
+        <Section bare title="Raise an invoice">
+          <div className="card-b" id="raise">
+            {projectOptions.length === 0 ? <p className="muted">No project to invoice against.</p> : <RaiseInvoiceForm projects={projectOptions} inProject={project !== null} projectId={project?.id ?? projectOptions.find(([id]) => id === params['projectId'])?.[0]} {...(bills === undefined ? {} : { bills })} />}
+          </div>
+        </Section>
+      ) : null}
+
       <div className="two owe-row">
         {a === null ? (
           <Stat label="Total receivables" value={<Money wire={s.balance} />} note="the ageing could not be read" />
@@ -346,14 +355,6 @@ export async function ClientBillingList({ params: raw, project }: { params: Reco
           {body}
         </ListCard>
       </div>
-
-      {params['new'] === '1' && mayBill ? (
-        <Section bare title="Raise an invoice">
-          <div className="card-b" id="raise">
-            {projectOptions.length === 0 ? <p className="muted">No project to invoice against.</p> : <RaiseInvoiceForm projects={projectOptions} inProject={project !== null} projectId={project?.id ?? projectOptions.find(([id]) => id === params['projectId'])?.[0]} {...(bills === undefined ? {} : { bills })} />}
-          </div>
-        </Section>
-      ) : null}
     </>
   );
 }

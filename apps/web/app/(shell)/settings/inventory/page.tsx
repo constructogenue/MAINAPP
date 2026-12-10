@@ -1,3 +1,4 @@
+import { myEntitlements } from '../../../../lib/may-export';
 import type { ReactNode } from "react";
 import { API_ROUTES } from "@cog/contracts";
 import { apiAsCaller } from "../../../../lib/api";
@@ -33,7 +34,7 @@ export default async function InventoryCostingPage({
     load(client, API_ROUTES.listStockLocations, { query: { ...paging.query, includeRetired: "true" } }),
     // a lookup: the widest window the endpoint allows
     load(client, API_ROUTES.listProjects, { query: { limit: "200" } }),
-    load(client, API_ROUTES.myEntitlements, {}),
+    myEntitlements(),
   ]);
   // registering and retiring a location answer to `manage_settings` on the server (`requireAction`, CF-RG-04): the
   // controls are drawn only for who holds it, not offered to a role every press of which is refused (CF-RG-50)

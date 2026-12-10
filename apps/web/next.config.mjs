@@ -22,6 +22,7 @@ import { fileURLToPath } from 'node:url';
  */
 const nextConfig = {
   reactStrictMode: true,
+  ...(process.env['COG_LOCAL_REVIEW'] === '1' ? { experimental: { agentUpgrade: false } } : {}),
   // The image `docker/web.Dockerfile` builds for review and production sets NEXT_OUTPUT=standalone: one
   // self-contained server (`apps/<app>/server.js`) holding only the files it uses, traced from the repo root so
   // the workspace packages come with it. Unset everywhere else, so `next dev` and the gate's host build (defect

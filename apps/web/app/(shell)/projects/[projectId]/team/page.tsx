@@ -1,3 +1,5 @@
+import { projectForRender } from '../../../../../lib/project-for-render';
+import { myEntitlements } from '../../../../../lib/may-export';
 import { API_ROUTES } from '@cog/contracts';
 import { Empty, Notice, Pager, Refusal, Section, UnreachableState, indiaDay, load } from '@cog/design-system';
 import { apiAsCaller } from '../../../../../lib/api';
@@ -37,8 +39,8 @@ export default async function ProjectTeamPage({
   const client = await apiAsCaller();
   const [team, project, me] = await Promise.all([
     load(client, API_ROUTES.projectTeam, { params: { projectId } }),
-    load(client, API_ROUTES.getProject, { params: { projectId } }),
-    load(client, API_ROUTES.myEntitlements, {}),
+    projectForRender(projectId),
+    myEntitlements(),
   ]);
   // adding people answers to `manage_users` (`team.ts`): the form is drawn only for who holds it
   const mayManage = me.kind === 'ok' && me.data.actions.includes('manage_users');

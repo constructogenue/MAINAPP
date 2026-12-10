@@ -1,8 +1,10 @@
+import { myEntitlements, optionalModulesOn } from '../../../../lib/may-export';
+import { navFor } from '../../../../lib/nav';
+import { ProjectTabs } from './project-tabs';
 import type { ReactNode } from 'react';
-import { API_ROUTES } from '@cog/contracts';
-import { apiAsCaller } from '../../../../lib/api';
+import { projectForRender } from '../../../../lib/project-for-render';
 import { NoteOpened } from '../../../_components/note-opened';
-import { answer, load } from '@cog/design-system';
+import { answer } from '@cog/design-system';
 
 /**
  * One project. Its lifecycle is the sidebar's (`docs/design/03-navigation.html`,
@@ -26,16 +28,23 @@ export default async function ProjectLayout({
   params: Promise<{ projectId: string }>;
 }): Promise<ReactNode> {
   const { projectId } = await params;
-  const client = await apiAsCaller();
-  const project = await load(client, API_ROUTES.getProject, { params: { projectId } });
+  const [project, me, optional] = await Promise.all([projectForRender(projectId), myEntitlements(), optionalModulesOn()]);
   if (project.kind !== 'ok')
     return answer(project, { what: 'This project', backHref: '/projects', backLabel: 'Back to Projects' });
   // opened: in Recent, and the project opened last (CF-RG-10), noted once the page is on the screen. The layout stays as the
   // person moves between the project's pages, so the project is noted once a visit, not once a page
   const p = project.data;
+  const pages = me.kind === 'ok' ? navFor('project', { modules: me.data.modules, actions: me.data.actions, optional }, projectId)
+    .flatMap((node) => node.kind === 'section' ? [...node.pages] : node.kind === 'link' ? [node] : []) : [];
+  const order = ['', '/boq', '/procurement', '/orders', '/stock', '/schedule', '/site', '/bills', '/client-billing', '/drawings', '/documents', '/team', '/handover'];
+  const links = order.flatMap((part) => {
+    const page = pages.find((item) => item.href === '/projects/' + projectId + part);
+    return page ? [{ href: page.href, label: page.label }] : [];
+  });
   return (
     <>
       <NoteOpened kind="project" id={p.id} title={`${p.code} · ${p.name}`} subtitle={p.clientName} href={`/projects/${p.id}`} projectId={p.id} />
+      {links.length > 1 ? <ProjectTabs links={links} /> : null}
       {children}
     </>
   );

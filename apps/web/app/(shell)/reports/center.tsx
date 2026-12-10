@@ -3,14 +3,19 @@ import Link from 'next/link';
 import { API_ROUTES, type Project } from '@cog/contracts';
 import {
   ActionButton,
+  DayDate,
   Empty,
   Icon,
   load,
+  Money,
   MoneyExact,
   Notice,
   PageHeader,
+  Pill,
   Refusal,
   Section,
+  Stat,
+  StatRow,
   type Terms,
   UnreachableState,
 } from '@cog/design-system';
@@ -21,6 +26,7 @@ import { terms } from '../../../lib/terms';
 import { star } from '../../actions/preferences';
 import { ProjectPageHeader } from '../projects/[projectId]/header';
 import { REPORTS, REPORT_GROUPS, exportListOf, reportOf, type Period, type Report, type ReportGroup } from './catalogue';
+import { RequestDecisionButtons, PostRequestButton, RemitRequestDrawer } from '../money/payments/remit-button';
 
 /**
  * The Reports Center — `docs/design/11-settings.html`, "Reports": categories
@@ -40,13 +46,14 @@ const FAVOURITES = 'favourites';
 
 export async function ReportsCenter({ params, project }: { params: Record<string, string | undefined>; project: Project | null }): Promise<ReactNode> {
   const client = await apiAsCaller();
-  const [t, prefs, projects, me] = await Promise.all([
+  const [t, prefs, projects, me, prList] = await Promise.all([
     terms(),
     load(client, API_ROUTES.preferences, {}),
     // a lookup, for the project picker on a firm-wide run: the widest window the endpoint allows
     project === null ? load(client, API_ROUTES.listProjects, { query: { limit: '200' } }) : null,
     // the grants the shell layout already read, shared through `cache`
     myEntitlements(),
+    project === null ? load(client, API_ROUTES.listPaymentRequests, {}) : Promise.resolve(null),
   ]);
   // only the reports whose reads this role reaches (each report's `modules`): the rest would only be refused
   const held = new Set(me.kind === 'ok' ? me.data.modules : []);
@@ -99,9 +106,90 @@ export async function ReportsCenter({ params, project }: { params: Record<string
       <ProjectPageHeader project={project} section={null} title="Reports" sub={<>{`${String(available.length)} reports, narrowed to ${project.code}`} · {String(favourites.length)} favourited</>} />
     );
 
+  const prFilter = params['pr'] ?? 'all';
+  const prItems = prList !== null && prList.kind === 'ok' ? prList.data.items : [];
+  const prSummary = prList !== null && prList.kind === 'ok' ? prList.data.summary : null;
+  const shownPrs = prItems.filter((item) => {
+    if (prFilter === 'all') return item.stage === 'approved' || item.stage === 'remitted' || item.stage === 'rejected';
+    return item.stage === prFilter;
+  });
+
   return (
     <>
       {header}
+      {project === null && prSummary !== null ? (
+        <Section
+          title="Payment Registers & Remittances"
+          sub="Approved payment requests ready to remit, UTR tracking, and posting"
+          action={
+            <nav className="subtabs" aria-label="Remittance registers">
+              <Link href="/reports?pr=all" {...(prFilter === 'all' ? { 'aria-current': 'page' as const } : {})}>All Registers</Link>
+              <Link href="/reports?pr=approved" {...(prFilter === 'approved' ? { 'aria-current': 'page' as const } : {})}>Ready to Remit ({prSummary.pendingRemittanceCount})</Link>
+              <Link href="/reports?pr=remitted" {...(prFilter === 'remitted' ? { 'aria-current': 'page' as const } : {})}>Remitted ({prSummary.remittedCount})</Link>
+              <Link href="/reports?pr=rejected" {...(prFilter === 'rejected' ? { 'aria-current': 'page' as const } : {})}>Rejected</Link>
+            </nav>
+          }
+        >
+          <StatRow n={4}>
+            <Stat label="Total Approved" value={<Money wire={prSummary.totalApproved} />} note={`${prSummary.approvedCount} payments`} disc={{ hue: 'teal', icon: 'voucher' }} />
+            <Stat label="Pending Remittance" value={<Money wire={prSummary.pendingRemittanceTotal} />} note={`${prSummary.pendingRemittanceCount} awaiting transfer`} disc={{ hue: 'yellow', icon: 'due' }} />
+            <Stat label="Total Remitted" value={<Money wire={prSummary.totalRemitted} />} note="Payments settled" disc={{ hue: 'teal', icon: 'voucher' }} />
+            <Stat label="TDS Deducted" value={<Money wire={prSummary.totalTds} />} note="Total tax at source" disc={{ hue: 'purple', icon: 'held' }} />
+          </StatRow>
+          {shownPrs.length === 0 ? (
+            <Empty illustration="money" title="No approved payments waiting in this register">
+              Approve payment requests under Money → Payments to remit and post them here.
+            </Empty>
+          ) : (
+            <div className="tbl-wrap">
+              <table className="tbl">
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>Date</th>
+                    <th>Vendor</th>
+                    <th>Project</th>
+                    <th>PO Number</th>
+                    <th>Mode</th>
+                    <th className="num">Gross Amt</th>
+                    <th className="num">TDS</th>
+                    <th className="num">Net Payment</th>
+                    <th>UTR / Ref</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {shownPrs.map((req) => (
+                    <tr key={req.id}>
+                      <td><strong>{req.requestNo}</strong>{req.decisions?.length ? <RequestDecisionButtons request={req} /> : null}</td>
+                      <td><DayDate iso={req.paidOn ?? req.createdAt} /></td>
+                      <td><strong>{req.vendorName}</strong></td>
+                      <td>{req.projectName || 'General'}</td>
+                      <td>{req.poNumber || '—'}</td>
+                      <td><Pill tone="idle">{req.paymentMode}</Pill></td>
+                      <td className="num"><MoneyExact wire={req.reviewedAmount ?? req.requestedAmount} /></td>
+                      <td className="num"><MoneyExact wire={req.tdsAmount} /></td>
+                      <td className="num"><strong><MoneyExact wire={req.netAmount} /></strong></td>
+                      <td>{req.utrReference || '—'}</td>
+                      <td>
+                        <div className="row-action">
+                          {req.stage === 'approved' ? (
+                            <RemitRequestDrawer requestId={req.id} requestNo={req.requestNo} vendorName={req.vendorName} />
+                          ) : null}
+                          {req.stage === 'remitted' ? (
+                            <PostRequestButton requestId={req.id} posted={req.posted} />
+                          ) : null}
+                          {req.stage === 'rejected' ? <Pill tone="bad">Rejected</Pill> : null}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Section>
+      ) : null}
       <div className="settings-grid">
         <nav className="cat-list" aria-label="Categories">
           <ul>

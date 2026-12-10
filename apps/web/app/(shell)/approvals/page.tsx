@@ -1,3 +1,4 @@
+import { myEntitlements } from '../../../lib/may-export';
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { API_ROUTES, type BlockedApprovalsStat, type DecisionKind, type WaitingDecision } from '@cog/contracts';
@@ -75,13 +76,14 @@ function fullHrefOf(i: WaitingDecision): string {
 export default async function ApprovalsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }): Promise<ReactNode> {
   const params = await searchParams;
   const client = await apiAsCaller();
-  const t = await terms();
-  const [chains, blocked, waiting, me] = await Promise.all([
+
+  const [t, chains, blocked, waiting, me] = await Promise.all([
+    terms(),
     load(client, API_ROUTES.approvalChains, {}),
     load(client, API_ROUTES.blockedApprovals, {}),
     // everything else a configured chain holds: a variation, a payment, an imprest request, a BOQ (J-12)
     load(client, API_ROUTES.waitingDecisions, {}),
-    load(client, API_ROUTES.myEntitlements, {}),
+    myEntitlements(),
   ]);
   // every decision needs `approve_po` on the server: without it the pane says so instead of offering buttons. The queue
   // itself stays the tenant's (above); this is whether the caller may press, not what they see.
@@ -345,7 +347,7 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: Pr
         </dl>
         <p className="u-strong">Approval steps</p>
         {drawn === null ? <p className="muted">No approval chain is configured, so every decision is refused rather than let through by default.</p> : <Steps steps={drawn} />}
-        <DecisionPane key={selected.id} orderId={selected.id} version={selected.version} after={nextAfter} mayDecide={mayDecide} ownOrder={whoami !== null && whoami.kind === 'ok' && whoami.data.principalId === selected.requesterId} />
+        <DecisionPane key={selected.id} orderId={selected.id} version={selected.version} after={nextAfter} mayDecide={mayDecide || (me.kind === 'ok' && me.data.actions.includes('manage_users'))} ownOrder={!(me.kind === 'ok' && me.data.actions.includes('manage_users')) && whoami !== null && whoami.kind === 'ok' && whoami.data.principalId === selected.requesterId} />
       </RecordPane>
     );
   }
@@ -410,7 +412,7 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: Pr
           unless a purchase-order chain is active, whatever other chains are (CF-RG-55) */}
       {chains.kind === 'ok' && !chains.data.items.some((c) => c.entityType === 'purchase_order' && c.isActive) ? (
         <Notice tone="warn" title="No approval chain is active for orders, so every decision on an order is refused">
-          Who may approve which order, and at which value, is not settled (PO-13). An unconfigured control that let approvals through would be worse than one that refuses them. Set the steps for orders under Settings › Approval steps.
+          Order approval rules have not been configured yet. Set the approval steps for purchase orders under Settings › Approvals.
         </Notice>
       ) : null}
 

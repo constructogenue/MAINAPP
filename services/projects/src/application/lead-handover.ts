@@ -26,8 +26,8 @@ export class HandoverRefused extends Error {
 }
 
 export interface HandoverInput {
-  /** The project's own code. Supplied, never invented. */
-  readonly code: string;
+  /** The project's own code. Auto-allocated when omitted. */
+  readonly code?: string | undefined;
   readonly name: string;
   /**
    * The contract value in wire paise, or absent.
@@ -56,6 +56,7 @@ export async function handOverLead(
   ctx: TenantContext,
   leadId: string,
   input: HandoverInput,
+  allocateCode?: () => Promise<string>,
 ): Promise<HandoverResult> {
   // Refused here as well as by the CHECK constraint, so the message says what
   // is missing rather than naming a constraint. The constraint is what makes
@@ -74,16 +75,12 @@ export async function handOverLead(
     );
   }
 
-  // a code another project holds, in any case (D-11): in the words an exact clash has always had, and the code as it is on
-  // file when it differs from the one typed only in case, since "that code" is then not quite what was typed. A refusal of
-  // the handover (VALIDATION_FAILED), where New project's is a CONFLICT: the handover answers every refusal of its form so,
-  // and T-CRM-189 and the security rows pin it (RPT-D-2)
-  const holding = await projectHoldingCode(tx, ctx.tenantId, input.code);
-  if (holding !== null) {
-    throw new HandoverRefused(holding === input.code ? 'A project already uses that code.' : `A project already uses that code, written ${holding}.`);
-  }
-
   const projectId = randomUUID();
+  const code = input.code?.trim() || (allocateCode ? await allocateCode() : `PRJ-${projectId.slice(0, 6).toUpperCase()}`);
+  const holding = await projectHoldingCode(tx, ctx.tenantId, code);
+  if (holding !== null) {
+    throw new HandoverRefused(holding === code ? 'A project already uses that code.' : `A project already uses that code, written ${holding}.`);
+  }
 
   // `tenant_id` is stamped from the context as a bind parameter, never as a
   // column default and never read from session state inside the statement
@@ -96,7 +93,7 @@ export async function handOverLead(
        SELECT $1, $2, $3, $4, l.client_name, $5, 'won'
          FROM projects.leads l
         WHERE l.id = $6`,
-      [ctx.tenantId, projectId, input.code, input.name, input.originalValue ?? null, leadId],
+      [ctx.tenantId, projectId, code, input.name, input.originalValue ?? null, leadId],
     );
   } catch (error) {
     const code = (error as { code?: string }).code;

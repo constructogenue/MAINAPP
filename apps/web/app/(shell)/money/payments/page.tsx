@@ -1,19 +1,22 @@
+import { lookupPages } from '../../../../lib/lookup-pages';
 import { NoteOpened } from '../../../_components/note-opened';
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { API_ROUTES, type VendorPayment } from '@cog/contracts';
 import { formatBasisPoints } from '@cog/money';
-import { AppliedFilters, AttachmentClip, type Column, ColumnControl, DayDate, Empty, KebabMenu, ListCard, ListPager, ListTable, ListToolbar, load, Money, MoneyExact, MoneyOut, Notice, PageHeader, Pill, RecordPane, Refusal, type Row, Section, Stat, StatRow, UnreachableState } from '@cog/design-system';
+import { AppliedFilters, AttachmentClip, type Column, ColumnControl, DayDate, Empty, Icon, KebabMenu, ListCard, ListPager, ListTable, ListToolbar, load, Money, MoneyExact, MoneyOut, Notice, PageHeader, Pill, RecordPane, Refusal, type Row, Section, Stat, StatRow, UnreachableState } from '@cog/design-system';
 import { apiAsCaller } from '../../../../lib/api';
 import { openedById } from '../../../../lib/opened-by-id';
 import { Unopened } from '../../../_components/unopened';
 import { columnsIn, terms } from '../../../../lib/terms';
 import { exportHref } from '../../../../lib/export';
-import { mayExportLists } from '../../../../lib/may-export';
+import { myEntitlements, mayExportLists } from '../../../../lib/may-export';
 import { applied, listAddress, pageSizeOf, withView } from '../../../../lib/lists';
 import { pageLinks, pageState } from '../../../../lib/paging';
 import { chooseColumns } from '../../../actions/preferences';
 import { ViewsMenu } from '../../../_components/views-menu';
+import { NewPaymentRequestDrawer } from './request-drawer';
+import { RequestDecisionButtons } from './remit-button';
 
 export const metadata = { title: 'Payments · Money' };
 export const dynamic = 'force-dynamic';
@@ -60,11 +63,10 @@ const REASONS: Readonly<Record<string, string>> = {
 export default async function PaymentsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }): Promise<ReactNode> {
   const raw = await searchParams;
   const client = await apiAsCaller();
-  const t = await terms();
 
   const viewId = raw['view'] ?? null;
-  const views = await load(client, API_ROUTES.savedViews, { query: { list: LIST } });
-  const view = viewId === null || views.kind !== 'ok' ? null : (views.data.items.find((v) => v.id === viewId) ?? null);
+  const views = viewId === null ? null : await load(client, API_ROUTES.savedViews, { query: { list: LIST } });
+  const view = views === null || views.kind !== 'ok' ? null : (views.data.items.find((v) => v.id === viewId) ?? null);
   const params = withView(raw, view?.criteria ?? null);
 
   const vendorFilter = params['vendor'] ?? '';
@@ -77,13 +79,18 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
 
   // "New payment" (`?new=1`): a payment is made against a bill, so the form offers the bills that are due (CF-CRM-13)
   const paying = raw['new'] === '1';
-  const [list, everyPayment, vendors, prefs, me, due] = await Promise.all([
+  const [t, list, everyPayment, vendors, prefs, me, due, prList, pos, allProjects, rollup] = await Promise.all([
+    terms(),
     load(client, API_ROUTES.listPayments, { query: { ...paging.query, ...(vendorFilter === '' ? {} : { vendorId: vendorFilter }), ...(q === '' ? {} : { q }) } }),
     anyFilter ? load(client, API_ROUTES.listPayments, { query: { limit: '1' } }) : null,
-    load(client, API_ROUTES.listVendors, { query: { limit: '200' } }),
+    lookupPages((query) => load(client, API_ROUTES.listVendors, { query })),
     load(client, API_ROUTES.preferences, {}),
-    load(client, API_ROUTES.myEntitlements, {}),
-    paying ? load(client, API_ROUTES.listBills, { query: { view: 'due', limit: '100' } }) : null,
+    myEntitlements(),
+    load(client, API_ROUTES.listBills, { query: { view: 'due', limit: '50' } }),
+    load(client, API_ROUTES.listPaymentRequests, {}),
+    lookupPages((query) => load(client, API_ROUTES.listPurchaseOrders, { query })),
+    lookupPages((query) => load(client, API_ROUTES.listProjects, { query })),
+    load(client, API_ROUTES.projectRollup, {}),
   ]);
   const { hrefFor, perPageHrefs, clearAll, criteria } = listAddress(BASE, params, FILTER_KEYS);
 
@@ -100,26 +107,58 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
   ]);
   const summary = list.kind === 'ok' ? list.data.summary : null;
 
+  const projectNameById = new Map(allProjects.kind === 'ok' ? allProjects.data.items.map((p) => [p.id, `${p.code} — ${p.name}`]) : []);
+  const vendorChoices = vendors.kind === 'ok' ? vendors.data.items.filter((v) => v.status === 'active').map((v) => ({ id: v.id, name: v.name })) : [];
+  const orderById = new Map(pos.kind === 'ok' ? pos.data.items.map((o) => [o.id, o]) : []);
+  const rollupById = new Map(rollup.kind === 'ok' ? rollup.data.items.map((r) => [r.id, r]) : []);
+  const orderChoices = pos.kind === 'ok'
+    ? pos.data.items.map((o) => ({
+        id: o.id,
+        number: o.number,
+        vendorId: o.vendorId,
+        projectId: o.projectId,
+        projectName: o.projectId ? (projectNameById.get(o.projectId) ?? '') : '',
+        gross: o.gross,
+        paid: o.paid ?? '0',
+        balance: o.balance ?? o.gross,
+      }))
+    : [];
+  const stageFilter = raw['stage'] ?? 'pending';
+  const prItems = prList.kind === 'ok' ? prList.data.items : [];
+  const prSummary = prList.kind === 'ok' ? prList.data.summary : null;
+  // Once approved or remitted, payment requests move to Reports and no longer appear in Payments.
+  const activePrs = prItems.filter(
+    (item) => item.stage === 'procurement' || item.stage === 'finance' || item.stage === 'director' || item.stage === 'rejected',
+  );
+  const filteredPrs = activePrs.filter((item) => {
+    if (vendorFilter && item.vendorId !== vendorFilter) return false;
+    if (q && ![item.requestNo, item.vendorName, item.projectName, item.poNumber].join(' ').toLowerCase().includes(q.toLowerCase())) return false;
+    if (stageFilter === 'pending') return item.stage === 'procurement' || item.stage === 'finance' || item.stage === 'director';
+    return item.stage === stageFilter;
+  });
+
   const header = (
     <PageHeader
       crumbs={[{ href: '/money/bills', label: 'Money' }]}
-      title={
-        views.kind === 'ok' ? (
-          <ViewsMenu listKey={LIST} base={BASE} views={views.data.items} currentViewId={view?.id ?? null} defaultName="All payments" criteria={criteria} columns={chosen} mayShare={mayShare} />
-        ) : (
-          'All payments'
-        )
-      }
+      title="Payment Requests"
       help={VALUE}
-      sub={
-        summary === null ? undefined : (
-          <>
-            what went out, what was deducted, what was withheld · {summary.paidThisMonth.count} paid in {summary.month}
-            {summary.provisionalCount === 0 ? '' : ` · ${String(summary.provisionalCount)} computed from provisional rates`}
-          </>
-        )
-      }
+      sub="Review vendor requests here. Record payments for approved requests in Reports."
       more={<KebabMenu sortHrefs={[]} exportHref={(await mayExportLists()) ? exportHref('payments', { vendor: vendorFilter, q }, ['vendor', 'q']) : undefined} refreshHref={hrefFor({})} />}
+      primary={
+        <div className="row">
+          <Link className="btn" href="/reports">
+            Reports
+          </Link>
+          <Link className="btn" href="/money/bills?view=due">
+            Bills due
+          </Link>
+          {vendors.kind === 'ok' && pos.kind === 'ok' && allProjects.kind === 'ok' ? (
+            <NewPaymentRequestDrawer vendors={vendorChoices} orders={orderChoices} />
+          ) : (
+            <span role="alert">Payment details unavailable. <Link href={hrefFor({})}>Retry</Link></span>
+          )}
+        </div>
+      }
     />
   );
 
@@ -234,6 +273,123 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
   return (
     <>
       {header}
+
+      {prSummary ? (
+        <StatRow n={4}>
+          <Stat label="Total Awaiting" value={<Money wire={prSummary.totalAwaiting} />} note={`${prSummary.awaitingCount} pending`} disc={{ hue: 'yellow', icon: 'due' }} />
+          <Stat label="Procurement" value={<Money wire={prSummary.procurementTotal} />} note={`${prSummary.procurementCount} in review`} disc={{ hue: 'teal', icon: 'voucher' }} />
+          <Stat label="Finance" value={<Money wire={prSummary.financeTotal} />} note={`${prSummary.financeCount} TDS & ledger`} disc={{ hue: 'purple', icon: 'held' }} />
+          <Stat label="Director" value={<Money wire={prSummary.directorTotal} />} note={`${prSummary.directorCount} final auth`} disc={{ hue: 'red', icon: 'voucher' }} />
+        </StatRow>
+      ) : null}
+
+      {prList.kind === 'unreachable' ? (
+        <div className="card card-b" role="alert">Payment requests could not be loaded. <Link href={hrefFor({})}>Retry</Link></div>
+      ) : prList.kind === 'refused' ? (
+        <Refusal error={prList.error} />
+      ) : (
+      <Section
+        title="Approval Pipeline"
+        sub="Procurement → Finance → Director → Reports Remittance"
+        action={
+          <nav className="subtabs" aria-label="Pipeline stages">
+            <Link href={hrefFor({ stage: 'pending' })} {...(stageFilter === 'pending' ? { 'aria-current': 'page' as const } : {})}>All Pending ({prSummary?.awaitingCount ?? 0})</Link>
+            <Link href={hrefFor({ stage: 'procurement' })} {...(stageFilter === 'procurement' ? { 'aria-current': 'page' as const } : {})}>Procurement ({prSummary?.procurementCount ?? 0})</Link>
+            <Link href={hrefFor({ stage: 'finance' })} {...(stageFilter === 'finance' ? { 'aria-current': 'page' as const } : {})}>Finance ({prSummary?.financeCount ?? 0})</Link>
+            <Link href={hrefFor({ stage: 'director' })} {...(stageFilter === 'director' ? { 'aria-current': 'page' as const } : {})}>Director ({prSummary?.directorCount ?? 0})</Link>
+            <Link href={hrefFor({ stage: 'rejected' })} {...(stageFilter === 'rejected' ? { 'aria-current': 'page' as const } : {})}>Rejected</Link>
+          </nav>
+        }
+      >
+        {filteredPrs.length === 0 ? (
+          <Empty illustration="money" title="No payment requests in this stage">
+            Raise a new payment request above to enter the Treasury approval pipeline.
+          </Empty>
+        ) : (
+          <div className="tbl-wrap">
+            <table className="tbl" data-stack="fields">
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Vendor / Project</th>
+                  <th>Mode</th>
+                  <th className="num">P.O Value</th>
+                  <th className="num">Paid</th>
+                  <th className="num">Requested / TDS</th>
+                  <th className="num">Net payable</th>
+                  <th className="num">Current PO balance</th>
+                  <th>Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredPrs.map((req) => {
+                  const linkedPo = req.purchaseOrderId ? orderById.get(req.purchaseOrderId) : undefined;
+                  const linkedRollup = req.projectId ? rollupById.get(req.projectId) : undefined;
+                  return (
+                  <tr key={req.id}>
+                    <td data-label="Request">
+                      <strong>{req.requestNo}</strong>
+                      <div className="sub"><DayDate iso={req.createdAt} /></div>
+                    </td>
+                    <td data-label="Vendor / Project">
+                      <strong>{req.vendorName}</strong>
+                      <div className="sub">
+                        {req.projectName || 'General'}
+                        {req.poNumber ? ` · ${req.poNumber}` : ''}
+                      </div>
+                    </td>
+                    <td data-label="Mode"><Pill tone="idle">{req.paymentMode}</Pill></td>
+                    <td data-label="PO value" className="num"><MoneyExact wire={req.poValue} /></td>
+                    <td data-label="Paid" className="num">{!req.purchaseOrderId ? 'No PO' : linkedPo ? <MoneyExact wire={linkedPo.paid ?? '0'} /> : 'Unavailable'}</td>
+                    <td data-label="Requested / TDS" className="num">
+                      <MoneyExact wire={req.requestedAmount} />
+                      <div className="muted">TDS <MoneyExact wire={req.tdsAmount} /></div>
+                    </td>
+                    <td data-label="Net payable" className="num"><strong><MoneyExact wire={req.netAmount} /></strong></td>
+                    <td data-label="Current PO balance" className="num">{!req.purchaseOrderId ? 'No PO' : linkedPo ? <MoneyExact wire={linkedPo.balance ?? req.poValue} /> : 'Unavailable'}</td>
+                    <td data-label="Stage">
+                      <Pill
+                        tone={
+                          req.stage === 'remitted' || req.stage === 'approved'
+                            ? 'ok'
+                            : req.stage === 'rejected'
+                              ? 'bad'
+                              : 'waiting'
+                        }
+                      >
+                        {req.stage}
+                      </Pill>
+                    </td>
+                    <td data-label="Action">
+                      {req.stage === 'rejected' || req.stage === 'procurement' || req.stage === 'finance' || req.stage === 'director' ? (
+                        <RequestDecisionButtons
+                          request={req}
+                          poPaid={linkedPo?.paid ?? null}
+                          poBalance={linkedPo?.balance ?? null}
+                          projectInflow={linkedRollup?.inflow ?? null}
+                          projectOutflow={linkedRollup?.outflow ?? null}
+                          projectCollectionPct={linkedRollup?.collectionPct ?? null}
+                        />
+                      ) : req.stage === 'approved' ? (
+                        <Link className="btn sm" href="/reports">
+                          Remit in Reports
+                        </Link>
+                      ) : req.stage === 'remitted' ? (
+                        <span className="muted">UTR: {req.utrReference}</span>
+                      ) : (
+                        <span className="muted">—</span>
+                      )}
+                    </td>
+                  </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Section>
+      )}
 
       <StatRow n={4}>
         <Stat label="Paid this month" value={<MoneyOut><Money wire={month.net} /></MoneyOut>} note="net, as it left the bank" disc={{ hue: 'red', icon: 'voucher' }} />

@@ -1,3 +1,4 @@
+import { projectForRender } from '../../../../../../lib/project-for-render';
 import type { ReactNode } from 'react';
 import { API_ROUTES } from '@cog/contracts';
 import { formatBasisPoints, formatIndianRupeesOrDash, formatQuantity, formatRupeesOrEmpty } from '@cog/money';
@@ -27,7 +28,7 @@ export default async function TakeoffSheetPage({
   const [read, summary, project] = await Promise.all([
     load(client, API_ROUTES.takeoffSheetItems, { params: { projectId, sheetId } }),
     load(client, API_ROUTES.takeoffSummary, { params: { projectId, sheetId } }),
-    load(client, API_ROUTES.getProject, { params: { projectId } }),
+    projectForRender(projectId),
   ]);
   if (read.kind === 'unreachable' || summary.kind === 'unreachable' || project.kind === 'unreachable') return <UnreachableState />;
   // a sheet that is not there, or not this project's, is the sheet's own "could not be found" with the way back to the

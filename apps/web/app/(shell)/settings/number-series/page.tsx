@@ -8,12 +8,17 @@ export const metadata = { title: 'Document numbering · Settings' };
 export const dynamic = 'force-dynamic';
 
 /** Settings › Numbering — the hub's card, opened. */
-const HEADER = <PageHeader crumbs={[{ href: '/settings', label: 'Settings' }]} title="Numbering" sub="One gapless series per document — orders, bills, vouchers, invoices." />;
+const HEADER = <PageHeader crumbs={[{ href: '/settings', label: 'Settings' }]} title="Numbering" sub="Automatic gapless series for vendors, customers, BOQ, projects, orders, vouchers, and invoices." />;
 
 const LABELS: Record<string, string> = {
+  vendor: 'Vendors',
+  customer: 'Customers / Clients',
+  boq: 'BOQ items',
+  project: 'Projects',
   purchase_order: 'Purchase orders',
-  payment_voucher: 'Payment vouchers',
+  sales_order: 'Sales / Change orders',
   tax_invoice: 'Tax invoices',
+  payment_voucher: 'Payment vouchers',
 };
 
 /**
@@ -89,8 +94,7 @@ export default async function NumberSeriesPage(): Promise<ReactNode> {
         Their numbers are taken in the transaction that saves the document, so a document that
         fails to save gives its number back. A number is at most sixteen characters of letters,
         digits, hyphen and slash — our reading of the invoice rules, provisional until a chartered
-        accountant confirms it. Change-order and vendor references are typed in by the person
-        creating them, so they are not listed here.
+        accountant confirms it.
       </AbsentNotice>
     </>
   );

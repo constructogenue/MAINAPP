@@ -166,6 +166,32 @@ export function buildProjectRollup(
       tds: flows.tds,
     });
 
+    const pendingOutflow = committed > flows.outflow ? sub(committed, flows.outflow) : ZERO;
+    const netCash = sub(flows.inflow, flows.outflow);
+    const contract = p.contractValue;
+    const pendingInflow = contract !== null && contract > flows.inflow ? sub(contract, flows.inflow) : ZERO;
+    const usableContract = contract !== null && !isZero(contract) && contract > 0n;
+    const collBp = usableContract ? shareBasisPoints(flows.inflow, contract) : 0;
+    const collectionPct = usableContract ? Math.min(100, Math.floor(collBp / 100)) : null;
+
+    const margin = marginAtRisk(costBudgets.get(p.id), approvedOf.get(p.id) ?? ZERO);
+    const costBudget = margin.costBudget;
+    const plannedGm = contract !== null && costBudget !== null ? sub(contract, costBudget) : null;
+    const plannedGmPct =
+      usableContract && plannedGm !== null
+        ? plannedGm >= 0n
+          ? Math.floor(shareBasisPoints(plannedGm, contract) / 100)
+          : -Math.floor(shareBasisPoints(sub(ZERO, plannedGm), contract) / 100)
+        : null;
+
+    const actualGm = contract !== null ? sub(contract, committed) : null;
+    const actualGmPct =
+      usableContract && actualGm !== null
+        ? actualGm >= 0n
+          ? Math.floor(shareBasisPoints(actualGm, contract) / 100)
+          : -Math.floor(shareBasisPoints(sub(ZERO, actualGm), contract) / 100)
+        : null;
+
     return {
       id: p.id,
       code: p.code,
@@ -174,11 +200,20 @@ export function buildProjectRollup(
       contractValue: p.contractValue === null ? null : toWire(p.contractValue),
       committed: toWire(committed),
       inflow: toWire(flows.inflow),
+      pendingInflow: toWire(pendingInflow),
+      collectionPct,
       outflow: toWire(flows.outflow),
+      pendingOutflow: toWire(pendingOutflow),
+      netCash: toWire(netCash),
+      costBudget: costBudget === null ? null : toWire(costBudget),
+      plannedGm: plannedGm === null ? null : toWire(plannedGm),
+      plannedGmPct,
+      actualGm: actualGm === null ? null : toWire(actualGm),
+      actualGmPct,
       tds: toWire(flows.tds),
       orderCount: commitment?.orderCount ?? 0,
       health: projectHealth(financials, threshold),
-      margin: toMarginWire(marginAtRisk(costBudgets.get(p.id), approvedOf.get(p.id) ?? ZERO)),
+      margin: toMarginWire(margin),
     };
   });
 
@@ -219,9 +254,33 @@ export function buildProjectRollup(
     return { ...item, orderedPct, billed: toWire(billed), billedPct, meter };
   });
 
+  const totalContractValue = sum(budgets.map((b) => b.contractValue ?? ZERO));
+  const totalInflow = sum(items.map((i) => fromWire(i.inflow)));
+  const totalPendingInflow = sum(items.map((i) => fromWire(i.pendingInflow)));
+  const totalPaidOutflow = sum(items.map((i) => fromWire(i.outflow)));
+  const totalPendingOutflow = sum(items.map((i) => fromWire(i.pendingOutflow)));
+  const totalNetCash = sub(totalInflow, totalPaidOutflow);
+  const totalCostBudget = sum(items.map((i) => (i.costBudget === null ? ZERO : fromWire(i.costBudget))));
+  const totalPlannedGm = sum(items.map((i) => (i.plannedGm === null ? ZERO : fromWire(i.plannedGm))));
+  const totalActualGm = sum(items.map((i) => (i.actualGm === null ? ZERO : fromWire(i.actualGm))));
+  const portfolioCollBp = totalContractValue > 0n ? shareBasisPoints(totalInflow, totalContractValue) : 0;
+  const collectionPct = totalContractValue > 0n ? Math.min(100, Math.floor(portfolioCollBp / 100)) : 0;
+  const atRiskCount = items.filter((i) => i.health === 'at-risk' || i.health === 'over-budget').length;
+
   return {
     items: drawn,
     orderedSoFar: toWire(sum(commitments.filter((c) => c.projectId !== null).map((c) => c.committed))),
+    totalContractValue: toWire(totalContractValue),
+    totalInflow: toWire(totalInflow),
+    totalPendingInflow: toWire(totalPendingInflow),
+    totalPaidOutflow: toWire(totalPaidOutflow),
+    totalPendingOutflow: toWire(totalPendingOutflow),
+    totalNetCash: toWire(totalNetCash),
+    totalCostBudget: toWire(totalCostBudget),
+    totalPlannedGm: toWire(totalPlannedGm),
+    totalActualGm: toWire(totalActualGm),
+    collectionPct,
+    atRiskCount,
     // The band every `health` above was computed against, and whether anybody
     // confirmed it. PO-18: 85 is inherited from `ProjectsSidebar.js:12` and has
     // never been observed working, so the answer says so rather than looking

@@ -102,6 +102,26 @@ test('T-BOQ-042 · Keyboard on the lines table', async ({ tenant, as, testId }) 
   await expect(page).toHaveURL(new RegExp(`/projects/${p.id}/boq/${String(lb?.id)}$`));
 });
 
+test('BOQ filters clear hidden selections and keep a keyboard entry point', async ({ tenant, as, testId }) => {
+  const p = await makeProject(tenant, testId);
+  await addLines(tenant, p.id, [LA, LB]);
+  const page = await as('admin');
+  await openTable(page, p.id);
+
+  const first = lineRow(page, LA.description);
+  await first.focus();
+  await page.keyboard.press('Space');
+  await expect(bar(page)).toHaveAttribute('aria-label', '1 selected');
+
+  await page.getByRole('searchbox', { name: 'Find a line' }).fill(LB.description);
+  await expect(first).toHaveCount(0);
+  await expect(bar(page)).toHaveCount(0);
+  await expect(lineRow(page, LB.description)).toHaveAttribute('tabindex', '0');
+
+  await page.getByLabel('Order coverage').selectOption('full');
+  await expect(linesTable(page)).toContainText('No BOQ lines match these filters.');
+});
+
 test('T-BOQ-043 · Row checkboxes, the bulk bar and "Clear selection"', async ({ tenant, as, testId }) => {
   const p = await makeProject(tenant, testId);
   await addLines(tenant, p.id, [LA, LB, LC]);

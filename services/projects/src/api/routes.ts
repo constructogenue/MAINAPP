@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import {
   HTTP_STATUS,
+  type TenantContext,
   addBoqLinesInput,
   convertLeadInput,
   mergeLeadsInput,
@@ -17,6 +18,7 @@ import {
   editChangeOrderInput,
   submitChangeOrderInput,
   createProjectInput,
+  updateProjectInput,
   updateBoqLineInput,
   updateLeadInput,
   addLeadContactInput,
@@ -204,6 +206,8 @@ export interface ProjectRoutesOptions {
    * and what is left of each line (J-04).
    */
   readonly orderedOf: (tx: TxLike, boqItemIds: readonly string[]) => Promise<ReadonlyMap<string, bigint>>;
+  /** Allocate a configured document/record number when the caller omits it. */
+  readonly allocateNumber?: (tx: TxLike, ctx: TenantContext, moduleType: 'project' | 'boq' | 'sales_order') => Promise<string>;
 }
 
 export function projectRoutes(options: ProjectRoutesOptions): Hono {
@@ -265,35 +269,30 @@ export function projectRoutes(options: ProjectRoutesOptions): Hono {
     // exists — and under RLS the failure would be a confusing constraint error
     // rather than a refusal.
     const id = randomUUID();
+    const tx = txOf(c);
+    const ctx = tenantOf(c);
+    const projectCode = parsed.data.code?.trim() || (options.allocateNumber ? await options.allocateNumber(tx, ctx, 'project') : `PRJ-${id.slice(0, 6).toUpperCase()}`);
     // a code another project has says so, and names it (CF-PRJ-18), as the generic conflict said nothing of which value; in
     // any case (D-11), naming it as it is on file
-    const holding = await projectHoldingCode(txOf(c), tenantOf(c).tenantId, parsed.data.code);
+    const holding = await projectHoldingCode(tx, ctx.tenantId, projectCode);
     if (holding !== null) {
       const sentence = `A project with code ${holding} already exists.`;
       throw new ShownRefusal('CONFLICT', sentence, [{ path: 'code', reason: sentence }]);
     }
-    // `tenant_id` is stamped EXPLICITLY from the resolved context — never from
-    // `tenancy.current_tenant_id()` and never as a column DEFAULT (M1/D3).
-    // Reading it from session state inside the INSERT is the same mechanism the
-    // rule bans: a forgotten stamp could not then fail NOT NULL, and a wrong
-    // one could not fail RLS, so a mismatch between the context the handler
-    // believes it is in and the row it writes would go unnoticed. Passing it as
-    // a bind parameter means the WITH CHECK policy compares the context against
-    // a value the handler actually chose.
-    const resolvedClient = await resolveOrCreateClientId(txOf(c), tenantOf(c).tenantId, {
+    const resolvedClient = await resolveOrCreateClientId(tx, ctx.tenantId, {
       clientId: parsed.data.clientId,
       clientName: parsed.data.clientName,
     });
-    const rows = await txOf(c).query<ProjectRow>(
+    const rows = await tx.query<ProjectRow>(
       `INSERT INTO projects.projects
          (tenant_id, id, code, name, client_id, client_name, original_value)
        VALUES ($1, $2, $3, $4, $5, $6, $7)
        RETURNING id, code, name, client_id, client_name, state, started_on::text AS started_on,
               handed_over_on::text AS handed_over_on, original_value::text AS original_value, ${CONTRACT_VALUE_SQL}::text AS contract_value`,
       [
-        tenantOf(c).tenantId,
+        ctx.tenantId,
         id,
-        parsed.data.code,
+        projectCode,
         parsed.data.name,
         resolvedClient.clientId,
         resolvedClient.clientName,
@@ -302,7 +301,7 @@ export function projectRoutes(options: ProjectRoutesOptions): Hono {
     ).catch((error: unknown) => {
       const failed = error as { code?: unknown; constraint?: unknown } | null;
       if (failed?.code === '23505' && failed.constraint === 'projects_code_key') {
-        const sentence = `A project with code ${parsed.data.code} already exists.`;
+        const sentence = `A project with code ${projectCode} already exists.`;
         throw new ShownRefusal('CONFLICT', sentence, [{ path: 'code', reason: sentence }]);
       }
       throw error;
@@ -445,7 +444,15 @@ export function projectRoutes(options: ProjectRoutesOptions): Hono {
     if (!z.uuid().safeParse(id).success) return leadNotFound(c);
     const parsed = handoverLeadInput.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return validationFailed(c, parsed.error);
-    const handed = await handOverLead(txOf(c), tenantOf(c), id, parsed.data);
+    const tx = txOf(c);
+    const ctx = tenantOf(c);
+    const handed = await handOverLead(
+      tx,
+      ctx,
+      id,
+      parsed.data,
+      options.allocateNumber ? () => options.allocateNumber!(tx, ctx, 'project') : undefined,
+    );
     // ADR-0018: a handover makes a new project, and a login that reaches only its own is put on its team, as `POST /`
     if (!projectScopeOf(c).all) {
       await addProjectMember(txOf(c), tenantOf(c).tenantId, tenantOf(c).principal.id, { projectId: handed.projectId, principalId: tenantOf(c).principal.id });
@@ -569,6 +576,63 @@ export function projectRoutes(options: ProjectRoutesOptions): Hono {
     return c.json(toProject(row));
   });
 
+  app.patch('/:projectId', async (c) => {
+    const projectId = c.req.param('projectId');
+    if (!z.uuid().safeParse(projectId).success) return notFound(c);
+
+    const parsed = updateProjectInput.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return validationFailed(c, parsed.error);
+
+    const tx = txOf(c);
+    let clientId = parsed.data.clientId ?? null;
+    if (clientId === null && parsed.data.clientName.trim().length > 0) {
+      const matched = await tx.query<{ id: string }>(
+        `SELECT id FROM projects.clients WHERE lower(name) = lower($1) LIMIT 1`,
+        [parsed.data.clientName.trim()],
+      );
+      if (matched[0] !== undefined) clientId = matched[0].id;
+    }
+
+    try {
+      const updated = await tx.query<{ id: string }>(
+        `UPDATE projects.projects
+            SET code = $2,
+                name = $3,
+                client_id = $4,
+                client_name = $5,
+                original_value = $6,
+                updated_at = now()
+          WHERE id = $1
+          RETURNING id`,
+        [
+          projectId,
+          parsed.data.code.trim(),
+          parsed.data.name.trim(),
+          clientId,
+          parsed.data.clientName.trim(),
+          parsed.data.originalValue ?? null,
+        ],
+      );
+      if (updated.length === 0) return notFound(c);
+    } catch (error: unknown) {
+      const failed = error as { code?: unknown } | null;
+      if (failed?.code === '23505') {
+        throw new ShownRefusal('CONFLICT', `A project with code ${parsed.data.code} already exists.`);
+      }
+      throw error;
+    }
+
+    const rows = await tx.query<ProjectRow>(
+      `SELECT id, code, name, client_id, client_name, state, started_on::text AS started_on,
+              handed_over_on::text AS handed_over_on, original_value::text AS original_value, ${CONTRACT_VALUE_SQL}::text AS contract_value
+         FROM projects.projects WHERE id = $1`,
+      [projectId],
+    );
+    const row = rows[0];
+    if (row === undefined) return notFound(c);
+    return c.json(toProject(row));
+  });
+
   app.delete('/:projectId', async (c) => {
     const projectId = c.req.param('projectId');
     if (!z.uuid().safeParse(projectId).success) return notFound(c);
@@ -649,6 +713,63 @@ export function projectRoutes(options: ProjectRoutesOptions): Hono {
         RETURNING id, code, name, client_name, state, started_on::text AS started_on,
                   handed_over_on::text AS handed_over_on, original_value::text AS original_value, ${CONTRACT_VALUE_SQL}::text AS contract_value`,
       [projectId, to, stamp],
+    );
+    const row = rows[0];
+    if (row === undefined) return notFound(c);
+    return c.json(toProject(row));
+  });
+
+  app.patch('/:projectId', async (c) => {
+    const projectId = c.req.param('projectId');
+    if (!z.uuid().safeParse(projectId).success) return notFound(c);
+
+    const parsed = updateProjectInput.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return validationFailed(c, parsed.error);
+
+    const tx = txOf(c);
+    let clientId = parsed.data.clientId ?? null;
+    if (clientId === null && parsed.data.clientName.trim().length > 0) {
+      const matched = await tx.query<{ id: string }>(
+        `SELECT id FROM projects.clients WHERE lower(name) = lower($1) LIMIT 1`,
+        [parsed.data.clientName.trim()],
+      );
+      if (matched[0] !== undefined) clientId = matched[0].id;
+    }
+
+    try {
+      const updated = await tx.query<{ id: string }>(
+        `UPDATE projects.projects
+            SET code = $2,
+                name = $3,
+                client_id = $4,
+                client_name = $5,
+                original_value = $6,
+                updated_at = now()
+          WHERE id = $1
+          RETURNING id`,
+        [
+          projectId,
+          parsed.data.code.trim(),
+          parsed.data.name.trim(),
+          clientId,
+          parsed.data.clientName.trim(),
+          parsed.data.originalValue ?? null,
+        ],
+      );
+      if (updated.length === 0) return notFound(c);
+    } catch (error: unknown) {
+      const failed = error as { code?: unknown } | null;
+      if (failed?.code === '23505') {
+        throw new ShownRefusal('CONFLICT', `A project with code ${parsed.data.code} already exists.`);
+      }
+      throw error;
+    }
+
+    const rows = await tx.query<ProjectRow>(
+      `SELECT id, code, name, client_id, client_name, state, started_on::text AS started_on,
+              handed_over_on::text AS handed_over_on, original_value::text AS original_value, ${CONTRACT_VALUE_SQL}::text AS contract_value
+         FROM projects.projects WHERE id = $1`,
+      [projectId],
     );
     const row = rows[0];
     if (row === undefined) return notFound(c);
@@ -792,6 +913,9 @@ export function projectRoutes(options: ProjectRoutesOptions): Hono {
       totals: {
         lineCount: totals.lineCount,
         value: toWire(totals.value),
+        taxRateBp: totals.taxRateBp,
+        gstAmount: toWire(totals.gstAmount),
+        totalWithTax: toWire(totals.totalWithTax),
         cost: totals.cost === null ? null : toWire(totals.cost),
         margin: totals.margin === null ? null : toWire(totals.margin),
       },
@@ -814,7 +938,15 @@ export function projectRoutes(options: ProjectRoutesOptions): Hono {
     const parsed = addBoqLinesInput.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return validationFailed(c, parsed.error);
 
-    const written = await addBoqLines(txOf(c), tenantOf(c), projectId, parsed.data.lines);
+    const tx = txOf(c);
+    const ctx = tenantOf(c);
+    const written = await addBoqLines(
+      tx,
+      ctx,
+      projectId,
+      parsed.data.lines,
+      options.allocateNumber ? () => options.allocateNumber!(tx, ctx, 'boq') : undefined,
+    );
     return c.json({ projectId, items: written.map(writtenLine) }, 201);
   });
 
@@ -898,7 +1030,14 @@ export function projectRoutes(options: ProjectRoutesOptions): Hono {
       return validationFailedRaw(c, 'projectId', 'must match the project in the path');
     }
 
-    const created = await createChangeOrder(txOf(c), tenantOf(c), parsed.data);
+    const tx = txOf(c);
+    const ctx = tenantOf(c);
+    const created = await createChangeOrder(
+      tx,
+      ctx,
+      parsed.data,
+      options.allocateNumber ? () => options.allocateNumber!(tx, ctx, 'sales_order') : undefined,
+    );
     return c.json(toChangeOrderResponse(created), 201);
   });
 

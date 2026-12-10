@@ -10,6 +10,10 @@ import {
   recordClientReceiptInput,
   releaseRetentionInput,
   paiseInput,
+  createPaymentRequestInput,
+  decidePaymentRequestInput,
+  remitPaymentRequestInput,
+  recordProjectInflowInput,
   type ErrorCode,
 } from '@cog/contracts';
 import { assertBillableOnProject, billablesOfProject, projectForInvoice } from '@cog/projects';
@@ -67,6 +71,13 @@ import {
   recordRetentionRelease,
   retentionByOrder,
   retentionTotals,
+  listPaymentRequests,
+  createPaymentRequest,
+  decidePaymentRequest,
+  remitPaymentRequest,
+  postPaymentRequest,
+  listProjectInflows,
+  recordProjectInflow,
 } from '@cog/finance';
 
 /**
@@ -574,6 +585,67 @@ export function moneyRoutes(options: { readonly draftStatutoryOutputs: boolean }
     const on = c.req.query('on') ?? todayInIndia(new Date());
     if (!isCalendarDay(on)) return refuseField(c, 'on', 'A day, as YYYY-MM-DD.');
     return c.json(await gstEstimateFor(txOf(c), taxable.data, on, environment));
+  });
+
+  app.get('/money/payment-requests', async (c) => {
+    const stage = c.req.query('stage');
+    return c.json(await listPaymentRequests(txOf(c), { stage }));
+  });
+
+  app.post('/money/payment-requests', async (c) => {
+    const parsed = createPaymentRequestInput.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return refuse(c, 'VALIDATION_FAILED', parsed.error.issues[0]?.message ?? 'Invalid input');
+    const requested = BigInt(parsed.data.requestedAmount);
+    const tds = BigInt(parsed.data.tdsAmount ?? '0');
+    if (requested <= 0n || tds < 0n || tds > requested || requested > 9223372036854775807n) {
+      return refuse(c, 'VALIDATION_FAILED', 'Check the requested amount and TDS.');
+    }
+    return c.json(await createPaymentRequest(txOf(c), tenantOf(c), parsed.data), 201);
+  });
+
+  app.post('/money/payment-requests/:requestId/decide', async (c) => {
+    const requestIdParam = c.req.param('requestId');
+    if (!z.uuid().safeParse(requestIdParam).success) return refuse(c, 'NOT_FOUND', 'Payment request not found.');
+    const parsed = decidePaymentRequestInput.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return refuse(c, 'VALIDATION_FAILED', parsed.error.issues[0]?.message ?? 'Invalid input');
+    const tx = txOf(c);
+    const ctx = tenantOf(c);
+    const roles = await loadPrincipalRoles(tx, ctx.principal.id);
+    const updated = await decidePaymentRequest(tx, ctx, requestIdParam, parsed.data, roles);
+    if (!updated) return refuse(c, 'CONFLICT', 'Check the current stage, your role and the requested amount before retrying.');
+    return c.json(updated);
+  });
+
+  app.post('/money/payment-requests/:requestId/remit', async (c) => {
+    const requestIdParam = c.req.param('requestId');
+    if (!z.uuid().safeParse(requestIdParam).success) return refuse(c, 'NOT_FOUND', 'Payment request not found.');
+    const parsed = remitPaymentRequestInput.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return refuse(c, 'VALIDATION_FAILED', parsed.error.issues[0]?.message ?? 'Invalid input');
+    const updated = await remitPaymentRequest(txOf(c), requestIdParam, parsed.data);
+    if (!updated) return refuse(c, 'CONFLICT', 'Payment request must be approved before remittance.');
+    return c.json(updated);
+  });
+
+  app.post('/money/payment-requests/:requestId/post', async (c) => {
+    const requestIdParam = c.req.param('requestId');
+    if (!z.uuid().safeParse(requestIdParam).success) return refuse(c, 'NOT_FOUND', 'Payment request not found.');
+    const updated = await postPaymentRequest(txOf(c), requestIdParam);
+    if (!updated) return refuse(c, 'NOT_FOUND', 'Payment request not found.');
+    return c.json(updated);
+  });
+
+  app.get('/money/projects/:projectId/inflows', async (c) => {
+    const projectId = c.req.param('projectId');
+    if (!z.uuid().safeParse(projectId).success) return refuse(c, 'NOT_FOUND', 'Project not found.');
+    return c.json(await listProjectInflows(txOf(c), projectId));
+  });
+
+  app.post('/money/projects/:projectId/inflows', async (c) => {
+    const projectId = c.req.param('projectId');
+    if (!z.uuid().safeParse(projectId).success) return refuse(c, 'NOT_FOUND', 'Project not found.');
+    const parsed = recordProjectInflowInput.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return refuse(c, 'VALIDATION_FAILED', parsed.error.issues[0]?.message ?? 'Invalid inflow.');
+    return c.json(await recordProjectInflow(txOf(c), tenantOf(c), projectId, parsed.data), 201);
   });
 
   app.onError((error, c) => {

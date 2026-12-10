@@ -56,7 +56,7 @@ export const project = z.object({
 export type Project = z.infer<typeof project>;
 
 export const createProjectInput = z.object({
-  code: z.string().min(1).max(32),
+  code: z.string().min(1).max(32).optional(),
   name: z.string().min(1).max(200),
   clientId: z.uuid().nullable().optional(),
   clientName: z.string().min(1).max(200),
@@ -64,6 +64,16 @@ export const createProjectInput = z.object({
 });
 
 export type CreateProjectInput = z.infer<typeof createProjectInput>;
+
+export const updateProjectInput = z.object({
+  code: z.string().min(1).max(32),
+  name: z.string().min(1).max(200),
+  clientId: z.uuid().nullable().optional(),
+  clientName: z.string().min(1).max(200),
+  originalValue: nonNegativePaise.nullable().optional(),
+});
+
+export type UpdateProjectInput = z.infer<typeof updateProjectInput>;
 
 /**
  * Move a project to its next state. The server holds the rule for which
@@ -135,6 +145,9 @@ export const boqResponse = z.object({
   totals: z.object({
     lineCount: z.number().int(),
     value: paiseWire,
+    taxRateBp: z.number().int().optional(),
+    gstAmount: paiseWire.optional(),
+    totalWithTax: paiseWire.optional(),
     cost: paiseWire.nullable(),
     margin: paiseWire.nullable(),
   }),
@@ -161,7 +174,7 @@ export type BoqResponse = z.infer<typeof boqResponse>;
 export const boqLineInput = z.object({
   section: z.string().min(1).max(120),
   itemNo: boqItemNoInput,
-  description: z.string().min(1).max(500),
+  description: z.string().min(1).max(5000),
   uom: unitInput(24),
   /** Whole units and millionths, so a quantity never travels as a float. */
   quantityWhole: z.number().int().min(0).max(MAX_QUANTITY_WHOLE),
@@ -173,9 +186,15 @@ export const boqLineInput = z.object({
 
 export type BoqLineInput = z.infer<typeof boqLineInput>;
 
+export const createBoqLineInput = boqLineInput.extend({
+  itemNo: boqItemNoInput.optional(),
+});
+
+export type CreateBoqLineInput = z.infer<typeof createBoqLineInput>;
+
 /** Adding lines. Sent as a set, because a BOQ is entered as one. */
 export const addBoqLinesInput = z.object({
-  lines: z.array(boqLineInput).min(1).max(1000),
+  lines: z.array(createBoqLineInput).min(1).max(1000),
 });
 
 export type AddBoqLinesInput = z.infer<typeof addBoqLinesInput>;
@@ -533,7 +552,7 @@ const CO_STATES = [
  */
 export const createChangeOrderInput = z.object({
   projectId: z.uuid(),
-  number: z.string().min(1).max(64),
+  number: z.string().min(1).max(64).optional(),
   title: z.string().min(1).max(300),
   description: z.string().max(4000).optional(),
   costImpact: paiseInput,
@@ -908,6 +927,15 @@ export const projectRollupItem = z.object({
   /** Billed as a whole percent of the contract, truncated; `null` without a contract. */
   billedPct: z.number().int().min(0).nullable(),
   meter: rollupMeter,
+  pendingOutflow: paiseWire.optional(),
+  netCash: paiseWire.optional(),
+  pendingInflow: paiseWire.optional(),
+  collectionPct: z.number().int().min(0).nullable().optional(),
+  costBudget: paiseWire.nullable().optional(),
+  plannedGm: paiseWire.nullable().optional(),
+  plannedGmPct: z.number().int().nullable().optional(),
+  actualGm: paiseWire.nullable().optional(),
+  actualGmPct: z.number().int().nullable().optional(),
   /**
    * Approved orders against the BOQ's derived cost budget. `no-boq` carries no
    * figure; `partial` carries one computed over the priced lines, with the
@@ -950,9 +978,21 @@ export const projectRollupResponse = z.object({
   unattached: z.object({ committed: paiseWire, orderCount: z.number().int() }),
   /** Every project's committed spend, summed by the server — "ordered so far, all projects". */
   orderedSoFar: paiseWire,
+  totalContractValue: paiseWire.optional(),
+  totalInflow: paiseWire.optional(),
+  totalPendingInflow: paiseWire.optional(),
+  totalPaidOutflow: paiseWire.optional(),
+  totalPendingOutflow: paiseWire.optional(),
+  totalNetCash: paiseWire.optional(),
+  totalCostBudget: paiseWire.optional(),
+  totalPlannedGm: paiseWire.optional(),
+  totalActualGm: paiseWire.optional(),
+  collectionPct: z.number().int().min(0).optional(),
+  atRiskCount: z.number().int().nonnegative().optional(),
   /** The number of projects in the rollup before `ids` or `limit` narrowed `items`. */
   count: z.number().int().nonnegative(),
 });
+export type ProjectRollupItem = z.infer<typeof projectRollupItem>;
 export type ProjectRollupResponse = z.infer<typeof projectRollupResponse>;
 
 /** What a BOQ write returns: the lines as they were stored. */
@@ -1266,7 +1306,7 @@ export type LeadMergeListResponse = z.infer<typeof leadMergeListResponse>;
  * in this trade. What it may not be is unrecorded.
  */
 export const handoverLeadInput = z.object({
-  code: z.string().min(1).max(32),
+  code: z.string().min(1).max(32).optional(),
   name: z.string().min(1).max(200),
   /** Absent when the value is not settled. Absent is not zero. */
   originalValue: nonNegativePaise.optional(),

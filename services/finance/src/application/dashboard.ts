@@ -36,11 +36,18 @@ export async function receiptsByProject(
   scope: readonly string[] | null,
 ): Promise<ReadonlyMap<string, ReturnType<typeof fromWire>>> {
   const rows = await tx.query<{ project_id: string; total: string }>(
-    `SELECT i.project_id, SUM(r.amount)::text AS total
-       FROM finance.client_receipts r
-       JOIN finance.client_invoices i ON i.tenant_id = r.tenant_id AND i.id = r.invoice_id
-      WHERE ($1::uuid[] IS NULL OR i.project_id = ANY($1::uuid[]))
-      GROUP BY i.project_id`,
+    `SELECT project_id, SUM(amt)::text AS total
+       FROM (
+         SELECT i.project_id, r.amount AS amt
+           FROM finance.client_receipts r
+           JOIN finance.client_invoices i ON i.tenant_id = r.tenant_id AND i.id = r.invoice_id
+          WHERE ($1::uuid[] IS NULL OR i.project_id = ANY($1::uuid[]))
+         UNION ALL
+         SELECT p.project_id, p.amount AS amt
+           FROM finance.project_inflows p
+          WHERE ($1::uuid[] IS NULL OR p.project_id = ANY($1::uuid[]))
+       ) combined
+      GROUP BY project_id`,
     [scope === null ? null : [...scope]],
   );
   return new Map(rows.map((r) => [r.project_id, fromWire(r.total)]));
@@ -56,9 +63,16 @@ export async function paymentsByOrder(
   tx: TxLike,
 ): Promise<ReadonlyArray<{ readonly orderId: string; readonly netPaid: ReturnType<typeof fromWire>; readonly tds: ReturnType<typeof fromWire> }>> {
   const rows = await tx.query<{ order_id: string; net_paid: string; tds: string }>(
-    `SELECT purchase_order_id::text AS order_id, SUM(net_paid)::text AS net_paid, SUM(tds_amount)::text AS tds
-       FROM finance.vendor_payments
-      GROUP BY purchase_order_id`,
+    `SELECT order_id, SUM(net_paid)::text AS net_paid, SUM(tds)::text AS tds
+       FROM (
+         SELECT purchase_order_id::text AS order_id, net_paid, tds_amount AS tds
+           FROM finance.vendor_payments
+         UNION ALL
+         SELECT purchase_order_id::text AS order_id, net_amount AS net_paid, tds_amount AS tds
+           FROM finance.payment_requests
+          WHERE stage = 'remitted' AND purchase_order_id IS NOT NULL
+       ) combined
+      GROUP BY order_id`,
   );
   return rows.map((r) => ({ orderId: r.order_id, netPaid: fromWire(r.net_paid), tds: fromWire(r.tds) }));
 }
@@ -153,19 +167,37 @@ export async function moneyByMonth(
   const projects = filter.projectIds === undefined ? null : [...filter.projectIds];
   const orders = filter.orderIds === undefined ? null : [...filter.orderIds];
   const received = await tx.query<{ month: string; total: string }>(
-    `SELECT to_char(r.received_on, 'YYYY-MM') AS month, SUM(r.amount)::text AS total
-       FROM finance.client_receipts r
-       JOIN finance.client_invoices i ON i.tenant_id = r.tenant_id AND i.id = r.invoice_id
-      WHERE r.received_on >= $1::date AND r.received_on < $2::date
-        AND ($3::uuid[] IS NULL OR i.project_id = ANY($3::uuid[]))
+    `SELECT month, SUM(amt)::text AS total
+       FROM (
+         SELECT to_char(r.received_on, 'YYYY-MM') AS month, r.amount AS amt
+           FROM finance.client_receipts r
+           JOIN finance.client_invoices i ON i.tenant_id = r.tenant_id AND i.id = r.invoice_id
+          WHERE r.received_on >= $1::date AND r.received_on < $2::date
+            AND ($3::uuid[] IS NULL OR i.project_id = ANY($3::uuid[]))
+         UNION ALL
+         SELECT to_char(p.received_on, 'YYYY-MM') AS month, p.amount AS amt
+           FROM finance.project_inflows p
+          WHERE p.received_on >= $1::date AND p.received_on < $2::date
+            AND ($3::uuid[] IS NULL OR p.project_id = ANY($3::uuid[]))
+       ) combined
       GROUP BY 1`,
     [window.start, window.end, projects],
   );
   const paid = await tx.query<{ month: string; total: string }>(
-    `SELECT to_char(paid_on, 'YYYY-MM') AS month, SUM(net_paid)::text AS total
-       FROM finance.vendor_payments
-      WHERE paid_on >= $1::date AND paid_on < $2::date
-        AND ($3::uuid[] IS NULL OR purchase_order_id = ANY($3::uuid[]))
+    `SELECT month, SUM(amt)::text AS total
+       FROM (
+         SELECT to_char(paid_on, 'YYYY-MM') AS month, net_paid AS amt
+           FROM finance.vendor_payments
+          WHERE paid_on >= $1::date AND paid_on < $2::date
+            AND ($3::uuid[] IS NULL OR purchase_order_id = ANY($3::uuid[]))
+         UNION ALL
+         SELECT to_char(paid_on, 'YYYY-MM') AS month, net_amount AS amt
+           FROM finance.payment_requests
+          WHERE stage = 'remitted'
+            AND paid_on IS NOT NULL
+            AND paid_on >= $1::date AND paid_on < $2::date
+            AND ($3::uuid[] IS NULL OR purchase_order_id = ANY($3::uuid[]))
+       ) combined
       GROUP BY 1`,
     [window.start, window.end, orders],
   );

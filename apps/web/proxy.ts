@@ -21,7 +21,7 @@ export function proxy(request: NextRequest): NextResponse {
   // The security headers, on every answer — the redirect included (`secured`).
   return secured(request, (headers) => {
     const { pathname } = request.nextUrl;
-    if (pathname.startsWith('/sign-in')) return NextResponse.next({ request: { headers } });
+    if (pathname === '/manifest.webmanifest' || pathname.startsWith('/sign-in')) return NextResponse.next({ request: { headers } });
     // A form's POST goes on to its action, which answers in the form: a redirect in answer to a server action crashes the
     // page and loses what was typed (N-12). With no session the action's call reaches the API with no credential, and the
     // form says "Your session has ended. Sign in again." beside what was typed. Every POST here is a server action: no route

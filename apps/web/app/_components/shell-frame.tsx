@@ -82,7 +82,7 @@ export function ShellFrame({
       if (event.key === '?' && !editing && singleKey) {
         event.preventDefault();
         help.current?.showModal();
-      } else if (event.key.toLowerCase() === 'c' && !editing && singleKey && help.current?.open !== true) {
+      } else if ((event.key ?? '').toLowerCase() === 'c' && !editing && singleKey && help.current?.open !== true) {
         // "New · C": the square's own button, so the menu is the one a click opens; a menu or dialog already up keeps the key
         const square = document.querySelector<HTMLButtonElement>('header.topbar button.new-sq');
         if (square !== null && square.getAttribute('aria-expanded') !== 'true' && document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]') === null) {

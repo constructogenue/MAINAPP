@@ -80,7 +80,7 @@ function readLines(form: FormData): ParsedLines {
         `Line ${String(index + 1)} rate`,
       ),
       gstRate: parsePercentToBasisPoints(
-        String(form.getAll('lineGstPct')[index] ?? '0'),
+        String(form.getAll('lineGstPct')[index] ?? '').trim() || '0',
         `Line ${String(index + 1)} GST rate`,
       ),
     });

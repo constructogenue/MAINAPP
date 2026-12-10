@@ -207,7 +207,7 @@ export function Search({ projects, singleKey, terms }: { projects: readonly Sear
 
   useEffect(() => {
     function onKey(event: KeyboardEvent): void {
-      if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'k') {
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && (event.key ?? '').toLowerCase() === 'k') {
         event.preventDefault();
         setShown(true);
         setOpen(true);

@@ -145,7 +145,7 @@ async function changeOrderOf(tx: TxLike, projectId: string, id: string): Promise
 
 export interface CreateChangeOrderInputLike {
   readonly projectId: string;
-  readonly number: string;
+  readonly number?: string | undefined;
   readonly title: string;
   readonly description?: string | undefined;
   /** Signed paise: positive is an addition, negative an omission. */
@@ -156,9 +156,11 @@ export async function createChangeOrder(
   tx: TxLike,
   ctx: TenantContext,
   input: CreateChangeOrderInputLike,
+  allocateNumber?: () => Promise<string>,
 ): Promise<StoredChangeOrder> {
   await assertProjectOpen(tx, input.projectId);
   const id = randomUUID();
+  const number = input.number?.trim() || (allocateNumber ? await allocateNumber() : `SO-${id.slice(0, 6).toUpperCase()}`);
   try {
     await tx.query(
       `INSERT INTO projects.change_orders
@@ -168,7 +170,7 @@ export async function createChangeOrder(
         ctx.tenantId,
         id,
         input.projectId,
-        input.number,
+        number,
         input.title,
         input.description ?? '',
         fromWire(input.costImpact),
@@ -176,7 +178,7 @@ export async function createChangeOrder(
       ],
     );
   } catch (error) {
-    throw asWriteError(error, input.number);
+    throw asWriteError(error, number);
   }
   return getChangeOrder(tx, id);
 }

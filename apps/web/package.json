@@ -13,7 +13,7 @@
     "@cog/contracts": "workspace:*",
     "@cog/design-system": "workspace:*",
     "@cog/money": "workspace:*",
-    "next": "16.4.3",
+    "next": "16.5.1",
     "react": "19.2.8",
     "react-dom": "19.2.8"
   },

@@ -2,7 +2,7 @@
 
 import type { ReactNode } from 'react';
 import { formatIndianRupeesOrDash, formatQuantity } from '@cog/money';
-import { Choice, Field, Form, IdempotencyKeyField, MoneyField, RefusalLink, useKeptForm } from '@cog/design-system';
+import { Choice, Field, Form, IdempotencyKeyField, MoneyField, Notes, RefusalLink, useKeptForm } from '@cog/design-system';
 import type { ActionState } from '@cog/design-system';
 import { addBoqLine, raisePurchaseOrderFromBoq } from './actions';
 
@@ -39,10 +39,15 @@ export function AddBoqLineForm({ projectId }: { projectId: string }): ReactNode 
     <Form action={action} submitLabel="Add line" pendingLabel="Adding…">
       <div className="row">
         <Field name="section" label="Section" required placeholder="Flooring" />
-        <Field name="itemNo" label="Item no." required type="text" placeholder="1" />
+        <Field name="itemNo" label="Item no." type="text" placeholder="Auto-generated if blank" />
         <Field name="uom" label="Unit" required placeholder="sqm" />
       </div>
-      <Field name="description" label="Description" required />
+      <Notes
+        name="description"
+        label="Description"
+        rows={3}
+        hint="Full technical specification (up to 5,000 characters)."
+      />
       <div className="row">
         <Field
           name="quantity"

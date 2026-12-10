@@ -21,12 +21,9 @@ export interface Opened {
  * followed, and a trail written then would list what was never opened.
  */
 export async function noteOpenedInBrowser(opened: Opened): Promise<void> {
-  await noteOpened(await apiAsCaller(), opened);
-  if (opened.kind === 'project') {
-    try {
-      await rememberProject(opened.id);
-    } catch {
-      // a trail that does not stick is a gap, not a page that failed
-    }
-  }
+  const client = await apiAsCaller();
+  await Promise.all([
+    noteOpened(client, opened),
+    opened.kind === 'project' ? rememberProject(opened.id).catch(() => undefined) : null,
+  ]);
 }

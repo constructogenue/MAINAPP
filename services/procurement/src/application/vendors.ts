@@ -2,6 +2,7 @@ import { asConstitution, constitutionFromPan, constitutionMismatch } from '../do
 import { randomUUID } from 'node:crypto';
 import type { TenantContext } from '@cog/contracts';
 import type { TxLike } from './approval-subject.js';
+import { allocateNumber } from './number-series.js';
 
 /**
  * Vendors.
@@ -40,7 +41,7 @@ export class VendorInUse extends Error {
 
 export interface VendorInput {
   readonly name: string;
-  readonly code: string;
+  readonly code?: string | undefined;
   readonly gstin?: string | undefined;
   readonly pan?: string | undefined;
   readonly email?: string | undefined;
@@ -49,6 +50,7 @@ export interface VendorInput {
 }
 
 export interface UpdateVendorInput extends VendorInput {
+  readonly code: string;
   readonly status: string;
   readonly expectedVersion: number;
 }
@@ -188,7 +190,8 @@ export async function createVendor(
   input: VendorInput,
 ): Promise<Vendor> {
   await refuseSameFirm(tx, ctx.tenantId, null, input);
-  await refuseTakenCode(tx, ctx.tenantId, input.code, null);
+  const code = input.code?.trim() || (await allocateNumber(tx, ctx, 'vendor')).number;
+  await refuseTakenCode(tx, ctx.tenantId, code, null);
   const id = randomUUID();
   try {
     await tx.query(
@@ -199,7 +202,7 @@ export async function createVendor(
         ctx.tenantId,
         id,
         input.name,
-        input.code,
+        code,
         input.gstin ?? null,
         input.pan ?? null,
         input.email ?? null,
@@ -208,7 +211,7 @@ export async function createVendor(
       ],
     );
   } catch (error) {
-    throw asDuplicateCode(error, input.code);
+    throw asDuplicateCode(error, code);
   }
   return getVendor(tx, id);
 }

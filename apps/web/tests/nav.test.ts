@@ -71,7 +71,7 @@ describe('a project’s tree', () => {
     for (const href of hrefsOf(tree)) expect(href.startsWith('/projects/p-1') || href === '/site-controls?projectId=p-1', href).toBe(true);
     // the project's buying under Procurement, with its plan; Build keeps what is built (CF-TST-05)
     const procurement = tree.find((n) => n.kind === 'section' && n.id === 'procurement');
-    expect(procurement?.kind === 'section' ? procurement.pages.map((p) => p.label) : []).toEqual(['Orders', 'Plan', 'Stock']);
+    expect(procurement?.kind === 'section' ? procurement.pages.map((p) => p.label) : []).toEqual(['Purchase Orders', 'Plan', 'Stock']);
     const build = tree.find((n) => n.kind === 'section' && n.id === 'build');
     expect(build?.kind === 'section' ? build.pages.map((p) => p.label) : []).not.toContain('Orders');
   });

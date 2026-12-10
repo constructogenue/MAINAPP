@@ -1,3 +1,4 @@
+import { projectForRender } from '../../../lib/project-for-render';
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { API_ROUTES } from '@cog/contracts';
@@ -12,7 +13,7 @@ import {
   RequestImprestForm,
   SanctionImprestForm,
 } from './forms';
-import { mayExportLists } from '../../../lib/may-export';
+import { myEntitlements, mayExportLists } from '../../../lib/may-export';
 import { lookupNames } from '../../../lib/names';
 import { pageLinks, pageState } from '../../../lib/paging';
 import { unitChoices } from '../../../lib/units';
@@ -160,11 +161,11 @@ export default async function SiteControlsPage({
   const measurementsPaging = pageState(sp, 'm');
 
   const [project, imprest, measurements, boq, me, waiting] = await Promise.all([
-    load(client, API_ROUTES.getProject, { params: { projectId } }),
+    projectForRender(projectId),
     load(client, API_ROUTES.listImprest, { params: { projectId }, query: imprestPaging.query }),
     load(client, API_ROUTES.listMeasurements, { params: { projectId }, query: measurementsPaging.query }),
     load(client, API_ROUTES.projectBoq, { params: { projectId } }),
-    load(client, API_ROUTES.myEntitlements, {}),
+    myEntitlements(),
     load(client, API_ROUTES.waitingDecisions, {}),
   ]);
   // sanctioning cash answers to `approve_payment` on the server (`route-grants.ts`): the form is drawn for who holds it

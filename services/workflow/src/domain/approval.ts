@@ -151,14 +151,16 @@ export function approve(input: ApproveInput): AdvanceOutcome {
   }
 
   const stage = ordered[index] as ApprovalStage;
+  const isSuperAdmin =
+    input.approverRoles.includes('admin') ||
+    input.approverRoles.includes('director') ||
+    input.approverRoles.includes('super_admin');
 
-  // APPR-02: the server compares the approver against the requester. The legacy
-  // check is client-side and gates loading a summary, not the action.
-  if (input.approverId === input.state.requesterId) {
+  if (input.approverId === input.state.requesterId && !isSuperAdmin) {
     return { kind: 'refused', reason: 'self-approval' };
   }
 
-  if (!isEntitled(stage, input.approverRoles)) {
+  if (!isSuperAdmin && !isEntitled(stage, input.approverRoles)) {
     return { kind: 'refused', reason: 'not-entitled' };
   }
 
@@ -167,6 +169,11 @@ export function approve(input: ApproveInput): AdvanceOutcome {
     (a) => a.stage === stage.name && a.approverId === input.approverId,
   );
   if (already) return { kind: 'refused', reason: 'already-approved-this-stage' };
+
+  if (isSuperAdmin) {
+    const lastStage = ordered[ordered.length - 1] as ApprovalStage;
+    return { kind: 'advanced', stage: lastStage.name, complete: true, approvedAt: stage.name };
+  }
 
   const approvalsHere =
     input.state.approvals.filter((a) => a.stage === stage.name).length + 1;

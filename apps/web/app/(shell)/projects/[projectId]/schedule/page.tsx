@@ -8,7 +8,6 @@ import {
   ListTable,
   PageHeader,
   Pill,
-  Progress,
   Refusal,
   Section,
   Stat,
@@ -44,16 +43,8 @@ const SCHEDULE_COLS: readonly Column[] = [
   { key: 'trade', label: 'Trade', p: 3 },
   { key: 'planned', label: 'Planned window', p: 2 },
   { key: 'actual', label: 'Actual', p: 3 },
-  { key: 'timeline', label: 'Timeline', p: 2 },
   { key: 'status', label: 'Status', p: 2 },
 ];
-
-function statusProgressPct(status: string): number {
-  if (status === 'complete') return 100;
-  if (status === 'in_progress') return 60;
-  if (status === 'delayed') return 40;
-  return 0;
-}
 
 export default async function ProjectSchedulePage({
   params,
@@ -96,7 +87,7 @@ export default async function ProjectSchedulePage({
   }
   const rawSpanDays = (maxFinishMs - minStartMs) / dayMs + 1;
   const spanDays = rawSpanDays > 1 ? rawSpanDays : 1;
-  const todayMs = Date.now();
+  const todayMs = Date.parse(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date()));
   const todayX =
     items.length > 0 && todayMs >= minStartMs && todayMs <= maxFinishMs
       ? 220 + ((todayMs - minStartMs) / (spanDays * dayMs)) * 560
@@ -105,7 +96,6 @@ export default async function ProjectSchedulePage({
   const ganttHeight = rawHeight > 80 ? rawHeight : 80;
 
   const rows: Row[] = items.map((m) => {
-    const pct = statusProgressPct(m.status);
     return {
       key: m.id,
       cells: [
@@ -137,10 +127,6 @@ export default async function ProjectSchedulePage({
             Not started
           </span>
         ),
-        <span key="tl" className="prog-cell">
-          <Progress pct={pct} low={m.status === 'delayed' || (m.daysLate ?? 0) > 0} />
-          <small>{pct}%</small>
-        </span>,
         <Pill key="st" tone={TONE[m.status] ?? 'idle'}>
           {LABEL[m.status] ?? m.status}
           {(m.daysLate ?? 0) > 0 ? ` (${m.daysLate}d late)` : ''}

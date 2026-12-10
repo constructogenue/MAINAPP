@@ -1,3 +1,4 @@
+import { projectForRender } from '../../../../../lib/project-for-render';
 import type { ReactNode } from 'react';
 import { API_ROUTES } from '@cog/contracts';
 import { apiAsCaller } from '../../../../../lib/api';
@@ -38,7 +39,7 @@ export default async function ClientActionsPage({
   const client = await apiAsCaller();
   const [actions, owner] = await Promise.all([
     load(client, API_ROUTES.clientActionsForProject, { params: { projectId } }),
-    load(client, API_ROUTES.getProject, { params: { projectId } }),
+    projectForRender(projectId),
   ]);
   // a project handed over, closed or lost takes no decision recorded for its client: the server refuses each (a variation's
   // CF-PRJ-09-VO, the rest as read-only), so no form offers one

@@ -5,7 +5,7 @@ import { AppliedFilters, ColumnControl, Empty, Icon, KebabMenu, ListCard, ListPa
 import { apiAsCaller } from '../../../lib/api';
 import { columnsIn, terms } from '../../../lib/terms';
 import { exportHref } from '../../../lib/export';
-import { mayExportLists } from '../../../lib/may-export';
+import { myEntitlements, mayExportLists } from '../../../lib/may-export';
 import { applied, listAddress, pageSizeOf, withView } from '../../../lib/lists';
 import { pageLinks, pageState } from '../../../lib/paging';
 import { chooseColumns } from '../../actions/preferences';
@@ -50,11 +50,10 @@ const COLUMNS: readonly Column[] = [
 export default async function SiteReportsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }): Promise<ReactNode> {
   const raw = await searchParams;
   const client = await apiAsCaller();
-  const t = await terms();
 
   const viewId = raw['view'] ?? null;
-  const views = await load(client, API_ROUTES.savedViews, { query: { list: LIST } });
-  const view = viewId === null || views.kind !== 'ok' ? null : (views.data.items.find((v) => v.id === viewId) ?? null);
+  const viewsRead = load(client, API_ROUTES.savedViews, { query: { list: LIST } });
+  const view = viewId === null ? null : await viewsRead.then((views) => views.kind !== 'ok' ? null : (views.data.items.find((v) => v.id === viewId) ?? null));
   const params = withView(raw, view?.criteria ?? null);
 
   const projectFilter = params['project'] ?? '';
@@ -69,13 +68,15 @@ export default async function SiteReportsPage({ searchParams }: { searchParams: 
   const paging = pageState(params, '', limit);
   const todayKey = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
 
-  const [reports, everyReport, projects, site, prefs, me] = await Promise.all([
+  const [t, views, reports, everyReport, projects, site, prefs, me] = await Promise.all([
+    terms(),
+    viewsRead,
     load(client, API_ROUTES.listDailyReports, { query: { ...paging.query, sort: sortDir, ...(projectFilter === '' ? {} : { projectId: projectFilter }) } }),
     anyFilter ? load(client, API_ROUTES.listDailyReports, { query: { limit: '1' } }) : null,
     load(client, API_ROUTES.listProjects, { query: { limit: '200' } }),
     load(client, API_ROUTES.siteToday, { query: { date: todayKey } }),
     load(client, API_ROUTES.preferences, {}),
-    load(client, API_ROUTES.myEntitlements, {}),
+    myEntitlements(),
   ]);
   const { hrefFor, perPageHrefs, clearAll, criteria } = listAddress(BASE, params, FILTER_KEYS);
 

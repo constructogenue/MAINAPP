@@ -1,3 +1,5 @@
+import { projectForRender } from '../../../../lib/project-for-render';
+import { myEntitlements } from '../../../../lib/may-export';
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { RecordDiscussion } from '../../../_components/record-discussion';
@@ -26,14 +28,17 @@ import {
   Icon,
   Lines,
   Money,
+  MoneyExact,
   PageHeader,
   MoneyIn,
   MoneyOut,
   PeriodPicker,
   Pill,
   RatioBar,
+  Section,
   ShortfallBar,
   Tile,
+  DayDate,
   indiaDay,
   load,
   type DashSpan,
@@ -44,8 +49,10 @@ import { terms } from '../../../../lib/terms';
 import { TodayHero } from '../../today-hero';
 import { isReadOnly, ReadOnlyBanner } from './header';
 import { StageForms } from './stage-form';
-import { DeleteProjectButton } from '../form';
-import { projectStateLabel, projectStateTone } from '../vocabulary';
+import { DeleteProjectButton, EditProjectDrawer } from '../form';
+import { RecordInflowDrawer } from './inflow-drawer';
+import { orderStateLabel, orderStateTone } from '../../purchase-orders/status';
+import { healthLabel, healthTone, projectStateLabel, projectStateTone } from '../vocabulary';
 
 export const dynamic = 'force-dynamic';
 
@@ -97,12 +104,12 @@ export default async function ProjectOverview({
   const query = await searchParams;
   const period: MoneyPeriod = query['period'] === 'q' ? 'q' : 'fy';
   const client = await apiAsCaller();
-  const t = await terms();
 
-  const [project, hero, me, rollup, cash, unsigned, milestones, reports, issues, site, money, team, clients, tenantModules, imprest, fromSales] = await Promise.all([
-    load(client, API_ROUTES.getProject, { params: { projectId } }),
+  const [t, project, hero, me, rollup, cash, unsigned, milestones, reports, issues, site, money, team, clients, tenantModules, imprest, fromSales, clientMaster, projectOrders, projectInflows] = await Promise.all([
+    terms(),
+    projectForRender(projectId),
     load(client, API_ROUTES.todayHero, { query: { projectId } }),
-    load(client, API_ROUTES.myEntitlements, {}),
+    myEntitlements(),
     load(client, API_ROUTES.projectRollup, { query: { ids: projectId } }),
     load(client, API_ROUTES.cashAgainstPayables, { query: { projectId } }),
     load(client, API_ROUTES.unsignedVariations, { query: { projectId } }),
@@ -118,6 +125,9 @@ export default async function ProjectOverview({
     load(client, API_ROUTES.listImprest, { params: { projectId }, query: { limit: '1' } }),
     // what sales recorded at handover, for delivery (J-02)
     load(client, API_ROUTES.projectLeadHandover, { params: { projectId } }),
+    load(client, API_ROUTES.listClients, { query: { limit: '200' } }),
+    load(client, API_ROUTES.listPurchaseOrders, { query: { projectId, limit: '20' } }),
+    load(client, API_ROUTES.listProjectInflows, { params: { projectId } }),
   ]);
   // delivery milestones is an optional workflow: switched off, its read answers 404, which is not "nothing due" (CF-PRJ-19)
   const milestonesOn = tenantModules.kind !== 'ok' || tenantModules.data.items.some((m) => m.key === 'delivery_milestones' && m.enabled);
@@ -163,10 +173,15 @@ export default async function ProjectOverview({
           // moving a project's stage answers to the Projects module: not offered to a role here through a section (N-03)
           actions={
             has('projects') ? (
-              <div className="row">
+              <>
+                <RecordInflowDrawer projectId={projectId} projectCode={project.data.code} />
+                <EditProjectDrawer
+                  project={project.data}
+                  clientNames={clientMaster.kind === 'ok' ? clientMaster.data.items.map((c) => c.name) : []}
+                />
                 <StageForms projectId={projectId} code={project.data.code} moves={project.data.moves} />
                 {!isReadOnly(project.data) ? <DeleteProjectButton projectId={projectId} code={project.data.code} /> : null}
-              </div>
+              </>
             ) : undefined
           }
           // raising an order needs `create_po`: offered only to who holds it (N-05)
@@ -183,24 +198,156 @@ export default async function ProjectOverview({
       ) : null}
       {project.kind === 'ok' ? <ReadOnlyBanner project={project.data} /> : null}
 
-      <DashGrid>
-        {/* no hero for a role reaching none of the modules a candidate is read from (`today.ts`) */}
-        {hero.kind === 'ok' && hero.data.hero === null ? null : (
-          <div className="c12">
-            {hero.kind === 'ok' && hero.data.hero !== null ? (
-              <TodayHero candidate={hero.data.hero} dateLine={`${code} · ${dateLine}`} project={{ id: projectId, code }} />
-            ) : (
-              <Card title="This project" help={VALUE.hero} span={12}>
-                <AbsentPanel>The hero did not load.</AbsentPanel>
-              </Card>
-            )}
+      {rollup.kind === 'ok' && rollup.data.items[0] ? (
+        (() => {
+          const r = rollup.data.items[0];
+          return (
+            <Section title="Project Health & Cashflow" sub={`${r.code} · ${r.name} · ${r.orderCount} POs linked`} bare>
+              <DashGrid>
+                <Card
+                  title="Client Inflow (Revenue)"
+                  help="Contract value, billed to client, and inflow received."
+                  action={<CardAction href={`/projects/${projectId}/client-billing?new=1#raise`}>Raise invoice</CardAction>}
+                  span={3}
+                >
+                  <dl className="kv">
+                    <dt>Contract Value</dt>
+                    <dd>{r.contractValue === null ? '—' : <Money wire={r.contractValue} />}</dd>
+                    <dt>Billed to Client</dt>
+                    <dd><Money wire={r.billed} /></dd>
+                    <dt>Inflow Received</dt>
+                    <dd><Money wire={r.inflow} /></dd>
+                  </dl>
+                </Card>
+                <Card title="PO Committed & Payable" help="Total PO committed, paid outflow, and pending payable." span={3}>
+                  <dl className="kv">
+                    <dt>Total PO Committed</dt>
+                    <dd><Money wire={r.committed} /></dd>
+                    <dt>Paid Outflow</dt>
+                    <dd><Money wire={r.outflow} /></dd>
+                    <dt>Pending Outflow</dt>
+                    <dd><Money wire={r.pendingOutflow ?? '0'} /></dd>
+                  </dl>
+                </Card>
+                <Card title="Net Cash Position" help="Net cash in hand, TDS deducted, margin at risk, and gross margin (actual & planned)." span={3}>
+                  <dl className="kv">
+                    <dt>Net Cash In Hand</dt>
+                    <dd><Money wire={r.netCash ?? '0'} /></dd>
+                    <dt>Actual GM</dt>
+                    <dd>
+                      <Money wire={r.actualGm ?? '0'} />{' '}
+                      <span className="muted">({r.actualGmPct ?? 0}%)</span>
+                    </dd>
+                    <dt>Planned GM (BOQ)</dt>
+                    <dd>
+                      <Money wire={r.plannedGm ?? '0'} />{' '}
+                      <span className="muted">({r.plannedGmPct ?? 0}%)</span>
+                    </dd>
+                    <dt>TDS Deducted</dt>
+                    <dd><Money wire={r.tds} /></dd>
+                    <dt>Margin at Risk</dt>
+                    <dd>{r.margin.atRisk === null ? '—' : <Money wire={r.margin.atRisk} />}</dd>
+                  </dl>
+                </Card>
+                <Card title="Budget Discipline" help="Ordered share of contract, BOQ cost budget, and project health." span={3}>
+                  <dl className="kv">
+                    <dt>Ordered % of Contract</dt>
+                    <dd>{r.orderedPct === null ? '—' : `${r.orderedPct}%`}</dd>
+                    <dt>Cost Budget (BOQ)</dt>
+                    <dd>{r.margin.costBudget === null ? '—' : <Money wire={r.margin.costBudget} />}</dd>
+                    <dt>Health</dt>
+                    <dd><Pill tone={healthTone(r.health)}>{healthLabel(r.health)}</Pill></dd>
+                  </dl>
+                </Card>
+              </DashGrid>
+              <nav className="subtabs" aria-label="Project sections">
+                <Link href={`/projects/${projectId}/orders`}>Purchase Orders Ledger ({r.orderCount})</Link>
+                <Link href={`/projects/${projectId}/boq`}>Project BOQ &amp; Estimation</Link>
+                <Link href={`/projects/${projectId}/schedule`}>Schedule &amp; Tasks</Link>
+                <Link href={`/projects/${projectId}/bills`}>Vendor Bills</Link>
+                <Link href={`/projects/${projectId}/client-billing`}>Client Billing</Link>
+                <Link href={`/projects/${projectId}/team`}>Site Workforce &amp; Team</Link>
+              </nav>
+            </Section>
+          );
+        })()
+      ) : null}
+
+      {projectOrders.kind === 'ok' && projectOrders.data.items.length > 0 ? (
+        <Section
+          title={`Purchase Orders for ${code} (${projectOrders.data.items.length})`}
+          action={<Link className="btn sm" href={`/projects/${projectId}/orders`}>View all orders</Link>}
+        >
+          <div className="tbl-wrap">
+            <table className="tbl">
+              <thead>
+                <tr>
+                  <th>PO Number</th>
+                  <th>Vendor</th>
+                  <th>PO Date</th>
+                  <th>Status</th>
+                  <th className="num">PO Value</th>
+                  <th className="num">Paid</th>
+                  <th className="num">Balance</th>
+                </tr>
+              </thead>
+              <tbody>
+                {projectOrders.data.items.map((po) => (
+                  <tr key={po.id}>
+                    <td>
+                      <Link href={`/projects/${projectId}/orders/${po.id}`}>
+                        <strong>{po.number}</strong>
+                      </Link>
+                    </td>
+                    <td>{po.vendorName ?? 'Vendor'}</td>
+                    <td><DayDate iso={po.createdAt} /></td>
+                    <td><Pill tone={orderStateTone(po.state)}>{orderStateLabel(po.state)}</Pill></td>
+                    <td className="num"><MoneyExact wire={po.gross} /></td>
+                    <td className="num"><MoneyExact wire={po.paid ?? '0'} /></td>
+                    <td className="num"><MoneyExact wire={po.balance ?? po.gross} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
-        )}
+        </Section>
+      ) : null}
 
-        {tiles.map((tile, i) => (
-          <TileSlot key={i}>{tile(tileSpan)}</TileSlot>
-        ))}
+      {projectInflows.kind === 'ok' && projectInflows.data.items.length > 0 ? (
+        <Section
+          title={`Client Inflows Recorded (${projectInflows.data.items.length})`}
+          action={<RecordInflowDrawer projectId={projectId} projectCode={code} />}
+        >
+          <div className="tbl-wrap">
+            <table className="tbl">
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Mode</th>
+                  <th>UTR / Reference</th>
+                  <th>Notes</th>
+                  <th className="num">Amount</th>
+                  <th className="num">TDS</th>
+                </tr>
+              </thead>
+              <tbody>
+                {projectInflows.data.items.map((inf) => (
+                  <tr key={inf.id}>
+                    <td><DayDate iso={inf.receivedOn} /></td>
+                    <td><Pill tone="idle">{inf.mode}</Pill></td>
+                    <td>{inf.reference || '—'}</td>
+                    <td>{inf.notes || '—'}</td>
+                    <td className="num"><strong><MoneyExact wire={inf.amount} /></strong></td>
+                    <td className="num"><MoneyExact wire={inf.tdsDeducted} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Section>
+      ) : null}
 
+      <DashGrid>
         {has('projects') && milestonesOn ? <MilestonesCard milestones={milestones} projectId={projectId} span={has('operations') ? 6 : 12} /> : null}
         {has('operations') ? (
           <SiteWeekCard

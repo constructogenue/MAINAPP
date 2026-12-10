@@ -47,10 +47,14 @@ export async function addBoqLine(
     return failed('Section, description and unit are all required.');
   }
 
-  // the item number as the BOQ writes it (J-15-NO): 1, 1.1.2, E-01
-  const typedNo = boqItemNo.safeParse(text(form, 'itemNo'));
-  if (!typedNo.success) return failed(typedNo.error.issues[0]?.message ?? BOQ_ITEM_NO_SAID);
-  const itemNo = typedNo.data;
+  // the item number as the BOQ writes it (J-15-NO): 1, 1.1.2, E-01 (or auto-allocated if blank)
+  const rawItemNo = optionalText(form, 'itemNo');
+  let itemNo: string | undefined;
+  if (rawItemNo !== undefined) {
+    const typedNo = boqItemNo.safeParse(rawItemNo);
+    if (!typedNo.success) return failed(typedNo.error.issues[0]?.message ?? BOQ_ITEM_NO_SAID);
+    itemNo = typedNo.data;
+  }
   let quantity: { quantityWhole: number; quantityMillionths: number };
   let rate: string;
   let costRate: string | undefined;
@@ -70,7 +74,7 @@ export async function addBoqLine(
       lines: [
         {
           section,
-          itemNo,
+          ...(itemNo === undefined ? {} : { itemNo }),
           description,
           uom,
           ...quantity,
@@ -84,6 +88,111 @@ export async function addBoqLine(
 
   revalidatePath(`/projects/${projectId}/boq`);
   return succeeded(`Line ${itemNo} added.`);
+}
+
+function splitDelimitedRow(line: string, delimiter: string): string[] {
+  if (delimiter === '\t') return line.split('\t').map((c) => c.trim());
+  const out: string[] = [];
+  let cur = '';
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i]!;
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        cur += '"';
+        i += 1;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (ch === ',' && !inQuotes) {
+      out.push(cur.trim());
+      cur = '';
+    } else {
+      cur += ch;
+    }
+  }
+  out.push(cur.trim());
+  return out;
+}
+
+/** Bulk import BOQ lines from pasted Excel/TSV or CSV rows in one atomic batch. */
+export async function bulkImportBoqLines(
+  projectId: string,
+  _previous: ActionState,
+  form: FormData,
+): Promise<ActionState> {
+  const raw = text(form, 'rows');
+  if (raw.length === 0) {
+    return failed('Paste rows from Excel or CSV before importing.');
+  }
+
+  const rawLines = raw
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l.length > 0);
+  if (rawLines.length === 0) {
+    return failed('No non-empty rows found.');
+  }
+
+  const lines: Array<{
+    section: string;
+    itemNo: string;
+    description: string;
+    uom: string;
+    quantityWhole: number;
+    quantityMillionths: number;
+    rate: string;
+    costRate?: string;
+  }> = [];
+
+  for (let idx = 0; idx < rawLines.length; idx += 1) {
+    const rowText = rawLines[idx]!;
+    const delimiter = rowText.includes('\t') ? '\t' : ',';
+    const cols = splitDelimitedRow(rowText, delimiter);
+    // Skip optional header row
+    if (idx === 0 && (cols[0] ?? '').toLowerCase() === 'section') continue;
+    if (cols.length < 6) {
+      return failed(`Row ${String(idx + 1)} needs at least 6 columns: Section, Item No, Description, Unit, Quantity, Client Rate.`);
+    }
+    const [section = '', rawItemNo = '', description = '', uom = '', rawQty = '', rawRate = '', rawCost = ''] = cols;
+    if (!section || !description || !uom) {
+      return failed(`Row ${String(idx + 1)}: Section, Description, and Unit are required.`);
+    }
+    const typedNo = boqItemNo.safeParse(rawItemNo);
+    if (!typedNo.success) {
+      return failed(`Row ${String(idx + 1)} Item No "${rawItemNo}": ${typedNo.error.issues[0]?.message ?? BOQ_ITEM_NO_SAID}`);
+    }
+    try {
+      const qty = parseQuantityToParts(rawQty, `Row ${String(idx + 1)} quantity`);
+      const rate = parseRupeesToWire(rawRate, `Row ${String(idx + 1)} client rate`);
+      const costRate = rawCost.trim() === '' ? undefined : parseRupeesToWire(rawCost, `Row ${String(idx + 1)} cost rate`);
+      lines.push({
+        section,
+        itemNo: typedNo.data,
+        description,
+        uom,
+        ...qty,
+        rate,
+        ...(costRate === undefined ? {} : { costRate }),
+      });
+    } catch (error) {
+      if (error instanceof MoneyInputError) return failed(error.message);
+      throw error;
+    }
+  }
+
+  if (lines.length === 0) {
+    return failed('No data rows to import.');
+  }
+
+  const result = await load(await apiAsCaller(), API_ROUTES.addBoqLines, {
+    params: { projectId },
+    body: { lines },
+  });
+  if (result.kind !== 'ok') return refused(result);
+
+  revalidatePath(`/projects/${projectId}/boq`);
+  return succeeded(`Imported ${String(lines.length)} BOQ lines.`);
 }
 
 export async function updateBoqLine(

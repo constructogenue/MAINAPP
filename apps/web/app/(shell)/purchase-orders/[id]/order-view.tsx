@@ -78,8 +78,9 @@ export async function OrderView({ id, pdf, projectId }: { id: string; pdf: strin
     load(client, API_ROUTES.whoami, {}),
     load(client, API_ROUTES.myEntitlements, {}),
   ]);
-  // every decision needs `approve_po` on the server: without it the pane says so instead of offering buttons
-  const mayDecide = me.kind === 'ok' && me.data.actions.includes('approve_po');
+  // every decision needs `approve_po` on the server (super admins with `manage_users` may also approve)
+  const isSuperAdmin = me.kind === 'ok' && me.data.actions.includes('manage_users');
+  const mayDecide = me.kind === 'ok' && (me.data.actions.includes('approve_po') || isSuperAdmin);
   // renumbering answers to `create_po` (`route-grants.ts`): finance and the accountant reach the order without it
   const mayRename = me.kind === 'ok' && me.data.actions.includes('create_po');
 
@@ -93,7 +94,7 @@ export async function OrderView({ id, pdf, projectId }: { id: string; pdf: strin
   // the vendors a draft's vendor can be changed to, every one of them (a first page would leave the order's own vendor off
   // the choice once a firm has more): read only for a draft this login may edit (CF-PO-03)
   const vendorChoices =
-    order.state === 'draft' && mayRename && lines.kind === 'ok'
+    order.state !== 'cancelled' && mayRename && lines.kind === 'ok'
       ? await everyRow((cursor) => load(client, API_ROUTES.listVendors, { query: { limit: '200', ...(cursor === undefined ? {} : { cursor }) } }))
       : null;
 
@@ -120,7 +121,7 @@ export async function OrderView({ id, pdf, projectId }: { id: string; pdf: strin
 
   const waiting = blocked.kind === 'ok' ? (blocked.data.items.find((b) => b.id === id) ?? null) : null;
   const steps = drawSteps(approval.kind === 'ok' ? approval.data.steps : null, approverLabel);
-  const ownOrder = whoami.kind === 'ok' && waiting !== null && whoami.data.principalId === waiting.requesterId;
+  const ownOrder = !isSuperAdmin && whoami.kind === 'ok' && waiting !== null && whoami.data.principalId === waiting.requesterId;
 
   const rates = new Set(items.map((l) => l.gstRate));
   const oneRate = rates.size === 1 ? [...rates][0] : undefined;
@@ -138,7 +139,7 @@ export async function OrderView({ id, pdf, projectId }: { id: string; pdf: strin
           section="Procurement"
           title={order.number}
           status={<Pill tone={orderStateTone(order.state)}>{orderStateLabel(order.state)}</Pill>}
-          actions={<DownloadPdf href={`${orderPath}/document`} />}
+          actions={<DownloadPdf href={`${orderPath}/document`} printHref={`/po/${order.id}`} />}
           sub={
             <>
               {vendorName}
@@ -155,7 +156,7 @@ export async function OrderView({ id, pdf, projectId }: { id: string; pdf: strin
           ]}
           title={order.number}
           status={<Pill tone={orderStateTone(order.state)}>{orderStateLabel(order.state)}</Pill>}
-          actions={<DownloadPdf href={`${orderPath}/document`} />}
+          actions={<DownloadPdf href={`${orderPath}/document`} printHref={`/po/${order.id}`} />}
           sub={
             <>
               {vendorName}
@@ -210,59 +211,60 @@ export async function OrderView({ id, pdf, projectId }: { id: string; pdf: strin
             </>
           }
           actions={
-            order.state === 'pending_approval' ? (
-              <DecisionPane orderId={order.id} version={order.version} after={orderPath} mayDecide={mayDecide} ownOrder={ownOrder} />
-            ) : order.state === 'draft' && mayRename ? (
-              <>
-                {vendorChoices !== null && vendorChoices.kind === 'ok' ? (
-                  <EditOrderLinesButton
-                    id={order.id}
-                    number={order.number}
-                    version={order.version}
-                    vendorId={order.vendorId}
-                    // as the new-order form names them: the code tells apart two vendors of one name
-                    vendors={vendorChoices.data.map((v) => [v.id, `${v.code} — ${v.name}`] as const)}
-                    lines={items.map((l) => ({
-                      lineNo: l.lineNo,
-                      description: l.description,
-                      hsnSac: l.hsnSac,
-                      quantity: formatQuantity(l.quantityMicros),
-                      uom: l.uom ?? '',
-                      unitRate: formatRupees(l.unitRate),
-                      gstPct: formatBasisPoints(l.gstRate).replace('%', ''),
-                      tradeCode: l.tradeCode ?? '',
-                    }))}
-                  />
-                ) : null}
-                <ActionButton
-                  action={sendOrderForApproval.bind(null, order.id, order.version)}
-                  label="Send for approval"
-                  pendingLabel="Sending…"
-                  className="btn primary"
+            <div className="stack">
+              {order.state !== 'cancelled' && mayRename && vendorChoices !== null && vendorChoices.kind === 'ok' ? (
+                <EditOrderLinesButton
+                  id={order.id}
+                  number={order.number}
+                  version={order.version}
+                  vendorId={order.vendorId}
+                  vendors={vendorChoices.data.map((v) => [v.id, `${v.code} — ${v.name}`] as const)}
+                  lines={items.map((l) => ({
+                    lineNo: l.lineNo,
+                    description: l.description,
+                    hsnSac: l.hsnSac,
+                    quantity: formatQuantity(l.quantityMicros),
+                    uom: l.uom ?? '',
+                    unitRate: formatRupees(l.unitRate),
+                    gstPct: formatBasisPoints(l.gstRate).replace('%', ''),
+                    tradeCode: l.tradeCode ?? '',
+                  }))}
                 />
+              ) : null}
+              {order.state === 'pending_approval' ? (
+                <DecisionPane orderId={order.id} version={order.version} after={orderPath} mayDecide={mayDecide} ownOrder={ownOrder} />
+              ) : order.state === 'draft' && mayRename ? (
+                <>
+                  <ActionButton
+                    action={sendOrderForApproval.bind(null, order.id, order.version)}
+                    label="Send for approval"
+                    pendingLabel="Sending…"
+                    className="btn primary"
+                  />
+                  <ActionButton
+                    action={cancelOrder.bind(null, order.id, order.version)}
+                    label="Cancel order"
+                    pendingLabel="Cancelling…"
+                    className="btn danger sm"
+                    confirm={{
+                      title: `Cancel ${order.number}?`,
+                      body: 'A cancelled order cannot be reopened or billed against.',
+                    }}
+                  />
+                </>
+              ) : order.state === 'approved' && mayRename ? (
                 <ActionButton
                   action={cancelOrder.bind(null, order.id, order.version)}
                   label="Cancel order"
                   pendingLabel="Cancelling…"
                   className="btn danger sm"
                   confirm={{
-                    title: `Cancel ${order.number}?`,
-                    body: 'A cancelled order cannot be reopened or billed against.',
+                    title: `Cancel approved order ${order.number}?`,
+                    body: 'This cancels the approved order so no new bills or receipts are raised against it.',
                   }}
                 />
-              </>
-            ) : order.state === 'approved' && mayRename ? (
-              <ActionButton
-                action={cancelOrder.bind(null, order.id, order.version)}
-                label="Cancel order"
-                pendingLabel="Cancelling…"
-                className="btn danger sm"
-                confirm={{
-                  title: `Cancel approved order ${order.number}?`,
-                  body: 'This cancels the approved order so no new bills or receipts are raised against it.',
-                }}
-              />
-            ) : null
+              ) : null}
+            </div>
           }
           {...(waiting === null
             ? {}

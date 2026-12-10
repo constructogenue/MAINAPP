@@ -620,3 +620,121 @@ export const clientInvoiceBillablesResponse = z.object({
   variations: z.array(z.object({ id: z.uuid(), number: z.string(), title: z.string() })),
 });
 export type ClientInvoiceBillablesResponse = z.infer<typeof clientInvoiceBillablesResponse>;
+
+export const paymentRequestStage = z.enum(['procurement', 'finance', 'director', 'approved', 'remitted', 'rejected']);
+export type PaymentRequestStage = z.infer<typeof paymentRequestStage>;
+
+export const paymentRequestRecord = z.object({
+  reviewedAmount: paiseWire.nullable().optional(),
+  decisions: z.array(z.object({
+    at: z.string(), actor: z.string(), stage: z.string(), decision: z.enum(['approve', 'reject']),
+    amount: paiseWire, tds: paiseWire, reason: z.string(),
+  })).optional(),
+  id: z.uuid(),
+  requestNo: z.string(),
+  vendorId: z.uuid(),
+  vendorName: z.string(),
+  projectId: z.uuid().nullable(),
+  projectName: z.string(),
+  purchaseOrderId: z.uuid().nullable(),
+  poNumber: z.string(),
+  poValue: paiseWire,
+  billId: z.uuid().nullable(),
+  paymentMode: z.string(),
+  requestedAmount: paiseWire,
+  tdsAmount: paiseWire,
+  netAmount: paiseWire,
+  stage: paymentRequestStage,
+  utrReference: z.string(),
+  paidOn: z.string().nullable(),
+  posted: z.boolean(),
+  remarks: z.string(),
+  createdAt: z.string(),
+});
+export type PaymentRequestRecord = z.infer<typeof paymentRequestRecord>;
+
+export const paymentRequestSummary = z.object({
+  totalAwaiting: paiseWire,
+  awaitingCount: z.number().int(),
+  procurementTotal: paiseWire,
+  procurementCount: z.number().int(),
+  financeTotal: paiseWire,
+  financeCount: z.number().int(),
+  directorTotal: paiseWire,
+  directorCount: z.number().int(),
+  totalApproved: paiseWire,
+  approvedCount: z.number().int(),
+  pendingRemittanceTotal: paiseWire,
+  pendingRemittanceCount: z.number().int(),
+  totalRemitted: paiseWire,
+  remittedCount: z.number().int(),
+  totalTds: paiseWire,
+});
+export type PaymentRequestSummary = z.infer<typeof paymentRequestSummary>;
+
+export const paymentRequestListResponse = z.object({
+  items: z.array(paymentRequestRecord),
+  summary: paymentRequestSummary,
+});
+export type PaymentRequestListResponse = z.infer<typeof paymentRequestListResponse>;
+
+export const createPaymentRequestInput = z.object({
+  vendorId: z.uuid(),
+  vendorName: z.string().min(1).max(200),
+  projectId: z.uuid().nullable().optional(),
+  projectName: z.string().max(200).optional(),
+  purchaseOrderId: z.uuid().nullable().optional(),
+  poNumber: z.string().max(64).optional(),
+  poValue: paiseInput.optional(),
+  billId: z.uuid().nullable().optional(),
+  paymentMode: z.string().min(1).max(32).optional(),
+  requestedAmount: paiseInput,
+  tdsAmount: paiseInput.optional(),
+  remarks: z.string().max(1000).optional(),
+});
+export type CreatePaymentRequestInput = z.infer<typeof createPaymentRequestInput>;
+
+export const decidePaymentRequestInput = z.object({
+  expectedStage: z.enum(['procurement', 'finance', 'director']),
+  approvedAmount: paiseInput.optional(),
+  tdsAmount: paiseInput.optional(),
+  reason: z.string().trim().max(500).optional(),
+  decision: z.enum(['approve', 'reject']),
+}).refine((v) => v.decision === 'reject' ? Boolean(v.reason) :
+  v.approvedAmount !== undefined && v.tdsAmount !== undefined && /^\d{1,20}$/.test(v.approvedAmount) && /^\d{1,20}$/.test(v.tdsAmount) &&
+  BigInt(v.approvedAmount) > 0n && BigInt(v.tdsAmount) >= 0n && BigInt(v.tdsAmount) <= BigInt(v.approvedAmount),
+  'Enter a rejection reason or a valid approval amount and TDS.');
+
+export const remitPaymentRequestInput = z.object({
+  utrReference: z.string().min(1).max(120),
+  paidOn: z.iso.date(),
+});
+
+export const projectInflowRecord = z.object({
+  id: z.uuid(),
+  projectId: z.uuid(),
+  receivedOn: z.string(),
+  amount: paiseWire,
+  tdsDeducted: paiseWire,
+  mode: z.string(),
+  reference: z.string(),
+  notes: z.string(),
+  createdAt: z.string(),
+});
+export type ProjectInflowRecord = z.infer<typeof projectInflowRecord>;
+
+export const projectInflowListResponse = z.object({
+  items: z.array(projectInflowRecord),
+  totalAmount: paiseWire,
+});
+export type ProjectInflowListResponse = z.infer<typeof projectInflowListResponse>;
+
+export const recordProjectInflowInput = z.object({
+  receivedOn: z.iso.date(),
+  amount: paiseInput,
+  tdsDeducted: paiseInput.optional(),
+  mode: z.string().min(1).max(32).optional(),
+  reference: z.string().max(120).optional(),
+  notes: z.string().max(500).optional(),
+});
+export type RecordProjectInflowInput = z.infer<typeof recordProjectInflowInput>;

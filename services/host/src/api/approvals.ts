@@ -686,7 +686,10 @@ function notFound(c: Context): Response {
  */
 async function mayDecide(tx: Parameters<typeof loadEntitlements>[0], roles: readonly string[]): Promise<void> {
   const { modules, actions } = await loadEntitlements(tx, roles);
-  if (!modules.includes('purchase_orders') || !actions.includes('approve_po')) throw new ApprovalRefused('not-entitled');
+  const isSuperAdmin = roles.includes('admin') || roles.includes('director') || roles.includes('super_admin');
+  if (!modules.includes('purchase_orders') || (!actions.includes('approve_po') && !isSuperAdmin)) {
+    throw new ApprovalRefused('not-entitled');
+  }
 }
 
 function validationFailed(c: Context, error: z.ZodError): Response {

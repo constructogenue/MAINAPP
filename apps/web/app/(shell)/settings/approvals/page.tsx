@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
+import Link from 'next/link';
 import { API_ROUTES, DEFAULT_CHAINS } from '@cog/contracts';
 import { apiAsCaller } from '../../../../lib/api';
-import { AbsentNotice, Empty, Notice, PageHeader, Refusal, Section, Stepper, UnreachableState, load } from '@cog/design-system';
+import { Empty, Notice, PageHeader, Refusal, Section, Stepper, UnreachableState, load } from '@cog/design-system';
 import { ChainForm } from '../forms';
 
 /** The design's vocabulary for the entity types a chain can gate — never the raw enum. */
@@ -38,7 +39,12 @@ const HEADER = <PageHeader crumbs={[{ href: '/settings', label: 'Settings' }]} t
  * request through every stage of its chain (APPR-01). A three-stage approval
  * one person can satisfy alone is not a control.
  */
-export default async function ApprovalsPage(): Promise<ReactNode> {
+export default async function ApprovalsPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | undefined>>;
+}): Promise<ReactNode> {
+  const params = await searchParams;
   const client = await apiAsCaller();
   const [chains, roles] = await Promise.all([
     load(client, API_ROUTES.approvalChains, {}),
@@ -78,62 +84,59 @@ export default async function ApprovalsPage(): Promise<ReactNode> {
     ...new Set([...DEFAULT_CHAINS.map((c) => c.entityType), ...configured.keys()]),
   ];
 
+  const activeType = entityTypes.includes(params['chain'] ?? '') ? (params['chain'] as string) : (entityTypes[0] ?? null);
+  const chain = activeType === null ? undefined : configured.get(activeType);
+  const fallback = activeType === null ? undefined : DEFAULT_CHAINS.find((c) => c.entityType === activeType);
+  const stages = chain?.stages ?? fallback?.stages ?? [];
+
   return (
     <>
       {HEADER}
-      {entityTypes.length === 0 ? (
+      {entityTypes.length === 0 || activeType === null ? (
         <Empty illustration="approvals" title="No chains">
           Nothing can be approved until one exists.
         </Empty>
       ) : (
-        entityTypes.map((entityType) => {
-          const chain = configured.get(entityType);
-          const fallback = DEFAULT_CHAINS.find((c) => c.entityType === entityType);
-          const stages = chain?.stages ?? fallback?.stages ?? [];
-          return (
-            <Section bare key={entityType} title={entityTypeLabel(entityType)}>
-              <div className="card-b">
-                {chain === undefined ? (
-                  <Notice tone="bad" title="Nothing here can be approved">
-                    No chain is configured for this, so every decision is refused — which is the
-                    right direction for an unconfigured control, and not a state to leave it in.
-                  </Notice>
-                ) : null}
-                {stages.length === 0 ? null : (
-                  <>
-                    {/* A preview of the chain's shape, not a live approval —
-                        no request is at any of these stages, so every step
-                        renders 'later' rather than guessing which is "now". */}
-                    <Stepper
-                      steps={stages.map((stage) => ({
-                        label: stage.name,
-                        note: `${roleLabel(stage.approverRole)} · ${stage.minApprovals} approver${stage.minApprovals === 1 ? '' : 's'}`,
-                        state: 'later',
-                      }))}
-                    />
-                    <p className="hint u-m0">Preview of the chain as configured below.</p>
-                  </>
-                )}
-                <ChainForm
-                  entityType={entityType}
-                  chainId={chain?.id ?? null}
-                  name={chain?.name ?? fallback?.name ?? ''}
-                  stages={stages}
-                  roles={roleOptions}
-                />
-              </div>
-            </Section>
-          );
-        })
-      )}
+        <>
+          <nav className="subtabs" aria-label="Approval workflows">
+            {entityTypes.map((entityType) => (
+              <Link
+                key={entityType}
+                href={`/settings/approvals?chain=${encodeURIComponent(entityType)}`}
+                {...(activeType === entityType ? { 'aria-current': 'page' as const } : {})}
+              >
+                {entityTypeLabel(entityType)}
+              </Link>
+            ))}
+          </nav>
 
-      <AbsentNotice title="Nobody approves their own request, and no role is exempt">
-        The server compares the approver against whoever raised the request, and refuses. That is
-        not a setting — it is the fix for a defect where the only creator check was in the browser
-        and gated loading a summary panel rather than the decision itself. An administrator who
-        must push something through does it by approving at each stage, leaving one audit row per
-        stage with their name on it.
-      </AbsentNotice>
+          <Section bare key={activeType} title={entityTypeLabel(activeType)}>
+            <div className="card-b">
+              {chain === undefined ? (
+                <Notice tone="bad" title="No active approval chain">
+                  Configure and save the stages below to enable approvals for {entityTypeLabel(activeType).toLowerCase()}.
+                </Notice>
+              ) : null}
+              {stages.length === 0 ? null : (
+                <Stepper
+                  steps={stages.map((stage) => ({
+                    label: stage.name,
+                    note: `${roleLabel(stage.approverRole)} · ${stage.minApprovals} approver${stage.minApprovals === 1 ? '' : 's'}`,
+                    state: 'later',
+                  }))}
+                />
+              )}
+              <ChainForm
+                entityType={activeType}
+                chainId={chain?.id ?? null}
+                name={chain?.name ?? fallback?.name ?? ''}
+                stages={stages}
+                roles={roleOptions}
+              />
+            </div>
+          </Section>
+        </>
+      )}
     </>
   );
 }

@@ -6,7 +6,7 @@ import { formatQuantity } from '@cog/money';
 import { AppliedFilters, ColumnControl, Empty, Icon, KebabMenu, ListCard, ListPager, ListTable, ListToolbar, PageHeader, Pager, Progress, Pill, Refusal, Section, Stat, StatRow, UnreachableState, indiaDay, load, type Column, type Crumb, type Row } from '@cog/design-system';
 import { apiAsCaller } from '../../../lib/api';
 import { exportHref } from '../../../lib/export';
-import { mayExportLists } from '../../../lib/may-export';
+import { myEntitlements, mayExportLists } from '../../../lib/may-export';
 import { applied, listAddress, pageSizeOf, withView } from '../../../lib/lists';
 import { pageLinks, pageState } from '../../../lib/paging';
 import { chooseColumns } from '../../actions/preferences';
@@ -63,8 +63,8 @@ export async function StockList({
   const FILTER_KEYS = project === null ? FIRM_FILTER_KEYS : PROJECT_FILTER_KEYS;
 
   const viewId = raw['view'] ?? null;
-  const views = await load(client, API_ROUTES.savedViews, { query: { list: LIST } });
-  const view = viewId === null || views.kind !== 'ok' ? null : (views.data.items.find((v) => v.id === viewId) ?? null);
+  const viewsRead = load(client, API_ROUTES.savedViews, { query: { list: LIST } });
+  const view = viewId === null ? null : await viewsRead.then((views) => views.kind !== 'ok' ? null : (views.data.items.find((v) => v.id === viewId) ?? null));
   const params = withView(raw, view?.criteria ?? null);
 
   // a project's Stock is its own store's, which the address does not carry: the list and its export both read it here (CF-RG-58)
@@ -77,7 +77,8 @@ export async function StockList({
   // `?new=…` is the "+" and the quick-create's word for the receive form, which is the page's `?do=receive` (CF-CRM-13)
   const doing = params['do'] ?? (params['new'] === undefined ? '' : 'receive');
 
-  const [stock, definitions, low, gate, prefs, me, locations, receivable] = await Promise.all([
+  const [views, stock, definitions, low, gate, prefs, me, locations, receivable] = await Promise.all([
+    viewsRead,
     load(client, API_ROUTES.listStock, {
       query: {
         ...paging.query,
@@ -91,7 +92,7 @@ export async function StockList({
     load(client, API_ROUTES.listStock, { query: { belowReorder: 'true', limit: '200', ...(store === null ? {} : { warehouse: store }) } }),
     load(client, API_ROUTES.awaitingReceipts, { query: gatePaging.query }),
     load(client, API_ROUTES.preferences, {}),
-    load(client, API_ROUTES.myEntitlements, {}),
+    myEntitlements(),
     // the registered stores: the warehouse pickers offer these names, not a typed one
     // every registered store, every page of them (CF-PO-16)
     loadAllStockLocations(client),

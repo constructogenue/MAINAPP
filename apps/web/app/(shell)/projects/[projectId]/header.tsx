@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
-import { API_ROUTES, type Project } from '@cog/contracts';
-import { Icon, Money, Notice, PageHeader, Pill, load } from '@cog/design-system';
-import { apiAsCaller } from '../../../../lib/api';
+import { type Project } from '@cog/contracts';
+import { Icon, Money, Notice, PageHeader, Pill } from '@cog/design-system';
+import { projectForRender } from '../../../../lib/project-for-render';
 import { projectStateLabel, projectStateTone } from '../vocabulary';
 import { NAV_PROJECT, navFor } from '../../../../lib/nav';
 import { myEntitlements, optionalModulesOn } from '../../../../lib/may-export';
@@ -119,7 +119,7 @@ export async function ProjectPageHeader({
  */
 export async function ProjectHead(props: { projectId: string } & Omit<Parameters<typeof ProjectPageHeader>[0], 'project'>): Promise<ReactNode> {
   const { projectId, ...rest } = props;
-  const project = await load(await apiAsCaller(), API_ROUTES.getProject, { params: { projectId } });
+  const project = await projectForRender(projectId);
   if (project.kind !== 'ok') return null;
   return <ProjectPageHeader project={project.data} {...rest} />;
 }

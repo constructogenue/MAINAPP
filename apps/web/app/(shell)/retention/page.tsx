@@ -8,7 +8,7 @@ import { openedById } from '../../../lib/opened-by-id';
 import { Unopened } from '../../_components/unopened';
 import { columnsIn, terms } from '../../../lib/terms';
 import { exportHref } from '../../../lib/export';
-import { mayExportLists } from '../../../lib/may-export';
+import { myEntitlements, mayExportLists } from '../../../lib/may-export';
 import { applied, listAddress, pageSizeOf, withView } from '../../../lib/lists';
 import { pageLinks, pageState } from '../../../lib/paging';
 import { chooseColumns } from '../../actions/preferences';
@@ -45,11 +45,10 @@ const COLUMNS: readonly Column[] = [
 export default async function RetentionPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }): Promise<ReactNode> {
   const raw = await searchParams;
   const client = await apiAsCaller();
-  const t = await terms();
 
   const viewId = raw['view'] ?? null;
-  const views = await load(client, API_ROUTES.savedViews, { query: { list: LIST } });
-  const view = viewId === null || views.kind !== 'ok' ? null : (views.data.items.find((v) => v.id === viewId) ?? null);
+  const viewsRead = load(client, API_ROUTES.savedViews, { query: { list: LIST } });
+  const view = viewId === null ? null : await viewsRead.then((views) => views.kind !== 'ok' ? null : (views.data.items.find((v) => v.id === viewId) ?? null));
   const params = withView(raw, view?.criteria ?? null);
 
   const stageAsked = params['stage'] ?? '';
@@ -58,12 +57,14 @@ export default async function RetentionPage({ searchParams }: { searchParams: Pr
   const paging = pageState(params, '', limit);
   const openId = params['holding'] ?? null;
 
-  const [positions, orders, prefs, me] = await Promise.all([
+  const [t, views, positions, orders, prefs, me] = await Promise.all([
+    terms(),
+    viewsRead,
     load(client, API_ROUTES.listRetentionPositions, { query: { ...paging.query, ...(stageFilter === '' ? {} : { stage: stageFilter }) } }),
     // a lookup, for the picker: the widest window the endpoint allows
     load(client, API_ROUTES.listPurchaseOrders, { query: { limit: '200' } }),
     load(client, API_ROUTES.preferences, {}),
-    load(client, API_ROUTES.myEntitlements, {}),
+    myEntitlements(),
   ]);
   const { hrefFor, perPageHrefs, clearAll, criteria } = listAddress(BASE, params, FILTER_KEYS);
 

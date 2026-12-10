@@ -79,7 +79,7 @@ export function SanctionImprestForm({
         label="Amount sanctioned"
         required
         defaultValue={requested}
-        hint="May be less than was asked for. Prefilled with the request, not fixed to it — the legacy sends the requested amount with no field to change it."
+        hint="May be less than was asked for. Prefilled with the requested amount and adjustable before approval."
       />
       {/* Enter here would press Sanction, the form's submit, and move cash: a reason is not a sanction */}
       <div

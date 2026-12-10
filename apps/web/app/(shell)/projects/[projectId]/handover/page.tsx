@@ -1,3 +1,4 @@
+import { projectForRender } from '../../../../../lib/project-for-render';
 import type { ReactNode } from 'react';
 import { API_ROUTES } from '@cog/contracts';
 import { apiAsCaller } from '../../../../../lib/api';
@@ -35,7 +36,7 @@ export default async function HandoverPage({
   const client = await apiAsCaller();
   const [state, owner, vendors] = await Promise.all([
     load(client, API_ROUTES.handoverForProject, { params: { projectId } }),
-    load(client, API_ROUTES.getProject, { params: { projectId } }),
+    projectForRender(projectId),
     load(client, API_ROUTES.listVendors, { query: { limit: '200' } }),
   ]);
   const vendorNames = vendors.kind === 'ok' ? vendors.data.items.map((v) => v.name) : [];

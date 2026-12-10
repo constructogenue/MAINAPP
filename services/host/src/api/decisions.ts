@@ -340,13 +340,21 @@ export async function decisionsOnYou(
   return (await standing(tx, scope)).filter((s) => mayDecide(s, me, roles, entitled)).length;
 }
 
+function isSuperAdmin(roles: readonly string[]): boolean {
+  return roles.includes('admin') || roles.includes('director') || roles.includes('super_admin');
+}
+
 function stepIsTheirs(
   { subject, stage }: Standing,
   roles: readonly string[],
   entitled: { readonly modules: readonly string[]; readonly actions: readonly string[] },
 ): boolean {
   const action = ACTION_OF[subject.kind];
-  return entitled.modules.includes(MODULE_OF[subject.kind]) && (action === undefined || entitled.actions.includes(action)) && isEntitled(stage, roles);
+  return (
+    entitled.modules.includes(MODULE_OF[subject.kind]) &&
+    (action === undefined || entitled.actions.includes(action)) &&
+    (isEntitled(stage, roles) || isSuperAdmin(roles))
+  );
 }
 
 function mayDecide(
@@ -355,7 +363,7 @@ function mayDecide(
   roles: readonly string[],
   entitled: { readonly modules: readonly string[]; readonly actions: readonly string[] },
 ): boolean {
-  return stepIsTheirs(standingHere, roles, entitled) && !isWriter(standingHere.subject, me);
+  return stepIsTheirs(standingHere, roles, entitled) && (isSuperAdmin(roles) || !isWriter(standingHere.subject, me));
 }
 
 /**
@@ -447,7 +455,7 @@ export function decisionRoutes(): Hono {
       waitingSince: subject.since,
       days: daysSince(subject.since, now),
       raisedBy: raisers.get(subject.requesterId) ?? null,
-      mine: isWriter(subject, me),
+      mine: isWriter(subject, me) && !isSuperAdmin(roles),
       stepIsTheirs: stepIsTheirs({ subject, stage, version }, roles, { modules, actions }),
       mayDecide: mayDecide({ subject, stage, version }, me, roles, { modules, actions }),
     }));
@@ -508,7 +516,7 @@ export function decisionRoutes(): Hono {
     const roles = await loadPrincipalRoles(tx, ctx.principal.id);
     const action = ACTION_OF[kind];
     if (action !== undefined && !(await loadEntitlements(tx, roles)).actions.includes(action)) throw new ApprovalRefused('not-entitled');
-    if (isWriter(subject, ctx.principal.id)) throw new ApprovalRefused('self-approval');
+    if (isWriter(subject, ctx.principal.id) && !isSuperAdmin(roles)) throw new ApprovalRefused('self-approval');
     return roles;
   }
 

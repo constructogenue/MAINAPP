@@ -225,6 +225,7 @@ export const AUDITED: Readonly<Record<string, Audited | Exempt>> = {
 
   // ---------------------------------------------------------------- projects, leads, BOQ and variations
   [`POST ${V}/projects`]: audited('project', 'created', A(), row('projects.projects')),
+  [`PATCH ${V}/projects/:projectId`]: audited('project', 'updated', P('projectId'), row('projects.projects')),
   // the move to handed over records the handover (RPT-D-22): the record is on the entry beside the state
   [`POST ${V}/projects/:projectId/state`]: audited('project', 'state_changed', P('projectId'), row('projects.projects', [under('handover', 'projects.handover_records', 'project_id')])),
   [`POST ${V}/projects/:projectId/team`]: audited('project_member', 'added', B('principalId'), MEMBER),

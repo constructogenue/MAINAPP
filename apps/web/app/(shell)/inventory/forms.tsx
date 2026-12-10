@@ -146,8 +146,7 @@ export function TransferForm({
       </div>
       <Field name="reference" label="Reference" />
       <p className="hint u-m0">
-        Two movements sharing one id, which must sum to zero, in one transaction. INV-01: the
-        legacy writes a transfer record and moves no stock at all.
+        Records both the stock issue from the source store and receipt at the destination store in one atomic transfer.
       </p>
     </Form>
   );

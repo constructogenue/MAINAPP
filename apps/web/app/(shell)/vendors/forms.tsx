@@ -17,7 +17,7 @@ export function NewVendorForm(): ReactNode {
   return (
     <Form action={createVendor} submitLabel="Register vendor" pendingLabel="Registering…">
       <div className="row">
-        <Field name="code" label="Vendor code" required />
+        <Field name="code" label="Vendor code" placeholder="Auto-generated if blank" />
         <Field name="name" label="Legal name" required hint="The name that goes on a purchase order." />
       </div>
       <div className="row">

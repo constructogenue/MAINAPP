@@ -64,7 +64,7 @@ export const dynamic = 'force-dynamic';
  */
 const LIST = 'projects';
 const BASE = '/projects';
-const FILTER_KEYS = ['state', 'q'] as const;
+const FILTER_KEYS = ['state', 'q', 'health'] as const;
 const VALUE = 'See which project is over its contract before the next order makes it worse.';
 
 // The design's default sample is the "All" tab, so the empty query string means All.
@@ -100,11 +100,10 @@ const COLUMNS: readonly Column[] = [
 export default async function ProjectsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }): Promise<ReactNode> {
   const raw = await searchParams;
   const client = await apiAsCaller();
-  const t = await terms();
 
-  const viewId = raw['view'] ?? null;
-  const views = await load(client, API_ROUTES.savedViews, { query: { list: LIST } });
-  const view = viewId === null || views.kind !== 'ok' ? null : (views.data.items.find((v) => v.id === viewId) ?? null);
+  const viewId = raw['view'] === 'table' ? null : raw['view'] ?? null;
+  const viewsRead = load(client, API_ROUTES.savedViews, { query: { list: LIST } });
+  const view = viewId === null ? null : await viewsRead.then((views) => views.kind !== 'ok' ? null : (views.data.items.find((v) => v.id === viewId) ?? null));
   const params = withView(raw, view?.criteria ?? null);
 
   const stateAsked = params['state'] ?? '';
@@ -116,15 +115,29 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
 
   // "New variation" from the firm level: the projects one can still be raised on (CF-CRM-13)
   const choosing = params['new'] === 'variation';
-  const [projects, everyProject, inProgress, prefs, me, forVariation] = await Promise.all([
-    load(client, API_ROUTES.listProjects, { query: { ...paging.query, ...(activeTab.value === '' ? {} : { state: activeTab.value }), ...(q === '' ? {} : { q }) } }),
+  const isCardsView = raw['view'] !== 'table';
+  const projectsRead = load(client, API_ROUTES.listProjects, {
+    query: {
+      ...(isCardsView ? { limit: '200' } : paging.query),
+      ...(activeTab.value === '' ? {} : { state: activeTab.value }),
+      ...(q === '' ? {} : { q }),
+    },
+  });
+  const rollupRead = load(client, API_ROUTES.projectRollup, {});
+  const [t, views, projects, rollup, everyProject, inProgress, prefs, me, forVariation, clients] = await Promise.all([
+    terms(),
+    viewsRead,
+    projectsRead,
+    rollupRead,
     anyFilter ? load(client, API_ROUTES.listProjects, { query: { limit: '1' } }) : null,
     load(client, API_ROUTES.listProjects, { query: { state: 'in_progress', limit: '1' } }),
     load(client, API_ROUTES.preferences, {}),
     // the grants the shell layout already read, shared through `cache`
     myEntitlements(),
     choosing ? load(client, API_ROUTES.listProjects, { query: { limit: '200' } }) : null,
+    params['new'] === '1' ? load(client, API_ROUTES.listClients, { query: { limit: '200' } }) : null,
   ]);
+  const clientNames = clients !== null && clients.kind === 'ok' ? clients.data.items.map((c) => c.name) : [];
   // creating a project answers to the Projects module (`route-grants.ts`); a role that reaches this list through a
   // project section (N-03) is not offered it
   const mayCreate = me.kind === 'ok' && me.data.modules.includes('projects');
@@ -162,8 +175,6 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
   );
 
   // the rollup's figures for the projects on this page — health, ordered share, margin at risk
-  const ids = projects.kind === 'ok' ? projects.data.items.map((p) => p.id).join(',') : '';
-  const rollup = projects.kind === 'ok' ? await load(client, API_ROUTES.projectRollup, { query: ids === '' ? { limit: '1' } : { ids } }) : null;
   const figuresOf = new Map(rollup !== null && rollup.kind === 'ok' ? rollup.data.items.map((p) => [p.id, p]) : []);
   const inProgressCount = inProgress.kind === 'ok' ? inProgress.data.count : 0;
   const totalCount = everyProject !== null && everyProject.kind === 'ok' ? everyProject.data.count : projects.kind === 'ok' ? projects.data.count : 0;
@@ -193,6 +204,16 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
         ) : undefined
       }
       more={<KebabMenu sortHrefs={[]} exportHref={(await mayExportLists()) ? exportHref('projects', { ...params, state: activeTab.value }, ['state', 'q']) : undefined} refreshHref={hrefFor({})} />}
+      actions={
+        <>
+          <Link className={raw['view'] !== 'table' ? 'btn primary sm' : 'btn sm'} href={hrefFor({ view: undefined })}>
+            Cards
+          </Link>
+          <Link className={raw['view'] === 'table' ? 'btn primary sm' : 'btn sm'} href={hrefFor({ view: 'table', health: undefined })}>
+            Table
+          </Link>
+        </>
+      }
       primary={
         mayCreate ? (
           <Link className="btn primary" href={`${hrefFor({ new: '1' })}#new-project`}>
@@ -289,6 +310,19 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
     };
   });
 
+  const pager = (
+    <ListPager
+      from={links.shown.from}
+      to={links.shown.to}
+      total={projects.data.count}
+      unit="projects"
+      perPage={limit}
+      prevHref={links.prev}
+      nextHref={links.next}
+      perPageHrefs={perPageHrefs}
+      {...(anyFilter ? { filteredFrom: totalCount } : {})}
+    />
+  );
   const toolbar = (
     <ListToolbar
       formAction={BASE}
@@ -338,40 +372,154 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
   return (
     <>
       {header}
-      <StatRow>
-        <Stat label="Total projects" value={String(totalCount)} />
-        <Stat label="In progress" value={String(inProgressCount)} />
+      <StatRow n={4}>
         <Stat
-          label="Ordered so far"
-          value={rollup !== null && rollup.kind === 'ok' ? <Money wire={rollup.data.orderedSoFar} /> : '—'}
+          label="Total Contract Value"
+          value={rollup !== null && rollup.kind === 'ok' && rollup.data.totalContractValue !== undefined ? <Money wire={rollup.data.totalContractValue} /> : '—'}
+          note={rollup !== null && rollup.kind === 'ok' ? `${rollup.data.items.length} projects` : undefined}
         />
         <Stat
-          label="At risk threshold"
-          value={atRiskPct !== null ? `${atRiskPct}%` : '—'}
+          label="Inflow Realized"
+          value={rollup !== null && rollup.kind === 'ok' && rollup.data.totalInflow !== undefined ? <Money wire={rollup.data.totalInflow} /> : '—'}
+          note={rollup !== null && rollup.kind === 'ok' && rollup.data.collectionPct !== undefined ? `${rollup.data.collectionPct}% collected` : undefined}
+        />
+        <Stat
+          label="PO Committed & Paid"
+          value={rollup !== null && rollup.kind === 'ok' ? <Money wire={rollup.data.orderedSoFar} /> : '—'}
+          note={rollup !== null && rollup.kind === 'ok' && rollup.data.totalPaidOutflow !== undefined ? <>Paid: <Money wire={rollup.data.totalPaidOutflow} /></> : undefined}
+        />
+        <Stat
+          label="Actual GM"
+          value={rollup !== null && rollup.kind === 'ok' && rollup.data.totalActualGm !== undefined ? <Money wire={rollup.data.totalActualGm} /> : '—'}
+          note={rollup !== null && rollup.kind === 'ok' && rollup.data.atRiskCount !== undefined ? `${rollup.data.atRiskCount} at risk` : undefined}
         />
       </StatRow>
-      <ListCard
-        label="Projects"
-        toolbar={totalCount === 0 ? undefined : toolbar}
-        applied={<AppliedFilters applied={chips} clearAllHref={clearAll} />}
-        pager={
-          totalCount === 0 ? undefined : (
-            <ListPager
-              from={links.shown.from}
-              to={links.shown.to}
-              total={projects.data.count}
-              unit="projects"
-              perPage={limit}
-              prevHref={links.prev}
-              nextHref={links.next}
-              perPageHrefs={perPageHrefs}
-              {...(anyFilter ? { filteredFrom: totalCount } : {})}
-            />
-          )
-        }
-      >
-        {body}
-      </ListCard>
+      {raw['view'] !== 'table' && projects.data.items.length > 0 ? (() => {
+        const healthFilter = raw['health'] ?? 'all';
+        const healthOf = (id: string) => figuresOf.get(id)?.health;
+        const cards = projects.data.items.filter((p) => (healthFilter === 'all' ? true : healthOf(p.id) === healthFilter));
+        const onTrackCount = projects.data.items.filter((p) => healthOf(p.id) === 'on-track').length;
+        const atRiskCount = projects.data.items.filter((p) => healthOf(p.id) === 'at-risk').length;
+        const overrunCount = projects.data.items.filter((p) => healthOf(p.id) === 'over-budget').length;
+        const noBudgetCount = projects.data.items.filter((p) => healthOf(p.id) === 'no-budget').length;
+        return (
+          <>
+            <div className="proj-bar">
+              <nav className="subtabs" aria-label="Health filters">
+                <Link href={hrefFor({ health: 'all', cursor: params['cursor'], dir: params['dir'] })} {...(healthFilter === 'all' ? { 'aria-current': 'page' as const } : {})}>All ({projects.data.items.length})</Link>
+                <Link href={hrefFor({ health: 'on-track', cursor: params['cursor'], dir: params['dir'] })} {...(healthFilter === 'on-track' ? { 'aria-current': 'page' as const } : {})}>On Track ({onTrackCount})</Link>
+                <Link href={hrefFor({ health: 'at-risk', cursor: params['cursor'], dir: params['dir'] })} {...(healthFilter === 'at-risk' ? { 'aria-current': 'page' as const } : {})}>At risk ({atRiskCount})</Link>
+                <Link href={hrefFor({ health: 'over-budget', cursor: params['cursor'], dir: params['dir'] })} {...(healthFilter === 'over-budget' ? { 'aria-current': 'page' as const } : {})}>Overrun ({overrunCount})</Link>
+                <Link href={hrefFor({ health: 'no-budget', cursor: params['cursor'], dir: params['dir'] })} {...(healthFilter === 'no-budget' ? { 'aria-current': 'page' as const } : {})}>No budget ({noBudgetCount})</Link>
+              </nav>
+              <form className="proj-search" method="get" action={BASE}>
+                {activeTab.value !== '' ? <input type="hidden" name="state" value={activeTab.value} /> : null}
+                {healthFilter !== 'all' ? <input type="hidden" name="health" value={healthFilter} /> : null}
+                <input type="search" name="q" defaultValue={q} placeholder="Search project, code or client…" aria-label="Search projects" />
+                <button type="submit" className="btn sm">Filter</button>
+                {q !== '' ? <Link className="btn sm" href={clearAll}>Clear</Link> : null}
+              </form>
+            </div>
+            {rollup?.kind !== 'ok' ? <p role="alert">Project health is unavailable. Refresh to retry.</p> : null}
+            {cards.length === 0 ? (
+              <Empty
+                illustration="search"
+                variant="filtered"
+                title="No project matches this filter"
+                action={<Link className="btn primary" href="/projects">Show all projects</Link>}
+              >
+                Try another health band or clear your search filter.
+              </Empty>
+            ) : (
+              <div className="dash-grid">
+                {cards.map((p) => {
+                  const figures = figuresOf.get(p.id);
+                  const pct = figures?.orderedPct ?? null;
+                  const orderCount = figures?.orderCount ?? 0;
+                  return (
+                    <Link key={p.id} href={`/projects/${p.id}`} className="card c4 proj-card">
+                      <div className="proj-card-head">
+                        <div>
+                          <span className="proj-title">{p.name}</span>
+                          <span className="proj-sub">{p.code} · {p.clientName} · {projectStateLabel(p.state)}</span>
+                        </div>
+                        {figures === undefined ? (
+                          <Pill tone="idle">{projectStateLabel(p.state)}</Pill>
+                        ) : (
+                          <Pill tone={healthTone(figures.health)}>{healthLabel(figures.health)}</Pill>
+                        )}
+                      </div>
+
+                      <div className="proj-metrics">
+                        <div>
+                          <span className="proj-metric-label">Contract</span>
+                          <span className="proj-metric-val">{p.contractValue === null ? '—' : <Money wire={p.contractValue} />}</span>
+                        </div>
+                        <div>
+                          <span className="proj-metric-label">Inflow</span>
+                          <span className="proj-metric-val"><Money wire={figures?.inflow ?? '0'} /></span>
+                          {figures?.collectionPct !== null && figures?.collectionPct !== undefined ? (
+                            <span className="proj-metric-sub">{figures.collectionPct}% collected</span>
+                          ) : null}
+                        </div>
+                        <div>
+                          <span className="proj-metric-label">Actual GM</span>
+                          <span className="proj-metric-val">
+                            {figures?.actualGm === null || figures?.actualGm === undefined ? '—' : <Money wire={figures.actualGm} />}
+                          </span>
+                          {figures?.actualGmPct !== null && figures?.actualGmPct !== undefined ? (
+                            <span className="proj-metric-sub">{figures.actualGmPct}% margin</span>
+                          ) : null}
+                        </div>
+                        <div>
+                          <span className="proj-metric-label">PO Committed</span>
+                          <span className="proj-metric-val"><Money wire={figures?.committed ?? '0'} /></span>
+                        </div>
+                        <div>
+                          <span className="proj-metric-label">Paid Out</span>
+                          <span className="proj-metric-val"><Money wire={figures?.outflow ?? '0'} /></span>
+                        </div>
+                        <div>
+                          <span className="proj-metric-label">Pending Out</span>
+                          <span className="proj-metric-val"><Money wire={figures?.pendingOutflow ?? '0'} /></span>
+                        </div>
+                      </div>
+
+                      {pct === null ? null : (
+                        <div className="proj-prog">
+                          <div className="proj-prog-head">
+                            <span>Budget utilized</span>
+                            <strong>{pct}%</strong>
+                          </div>
+                          <Progress pct={pct} low={atRiskPct !== null && pct > 100} />
+                        </div>
+                      )}
+
+                      <div className="proj-foot">
+                        <span>{orderCount} {orderCount === 1 ? 'PO' : 'POs'} linked</span>
+                        <span className="proj-foot-link">Open project →</span>
+                      </div>
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
+          </>
+        );
+      })() : (
+        <ListCard
+          label="Projects"
+          toolbar={totalCount === 0 ? undefined : toolbar}
+          applied={<AppliedFilters applied={chips} clearAllHref={clearAll} />}
+          pager={
+            totalCount === 0 ? undefined : (
+              pager
+            )
+          }
+        >
+          {body}
+        </ListCard>
+      )}
 
       {choosing ? (
         <Section bare title="New variation">
@@ -400,7 +548,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
       {params['new'] === '1' && mayCreate ? (
         <Section bare title="New project">
           <div className="card-b" id="new-project">
-            <NewProjectForm />
+            <NewProjectForm clientNames={clientNames} />
           </div>
         </Section>
       ) : null}

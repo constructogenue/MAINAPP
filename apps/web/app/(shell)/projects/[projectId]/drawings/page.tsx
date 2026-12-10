@@ -1,3 +1,4 @@
+import { projectForRender } from '../../../../../lib/project-for-render';
 import type { ReactNode } from 'react';
 import { API_ROUTES } from '@cog/contracts';
 import { apiAsCaller } from '../../../../../lib/api';
@@ -44,7 +45,7 @@ export default async function DrawingsPage({
   if (drawings.kind === 'refused') return <Refusal error={drawings.error} />;
 
   // a project handed over, closed or lost takes no revision and withdraws none: the server refuses both (CF-PRJ-09), so neither is drawn
-  const owner = await load(client, API_ROUTES.getProject, { params: { projectId } });
+  const owner = await projectForRender(projectId);
   const worked = owner.kind !== 'ok' || !isReadOnly(owner.data);
   const items = drawings.data.items;
   const active = items.filter((d) => d.status === 'active');

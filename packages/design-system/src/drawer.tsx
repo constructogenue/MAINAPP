@@ -24,6 +24,7 @@ export function Drawer({
   onClose,
   children,
   footer,
+  wide = false,
 }: {
   title: string;
   sub?: string;
@@ -31,6 +32,7 @@ export function Drawer({
   onClose: () => void;
   children: ReactNode;
   footer?: ReactNode;
+  wide?: boolean;
 }): ReactNode {
   const titleId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
@@ -48,6 +50,22 @@ export function Drawer({
     panelRef.current?.focus();
 
     function onKeyDown(event: KeyboardEvent): void {
+      const panel = panelRef.current;
+      if (!panel || event.defaultPrevented || !panel.contains(document.activeElement)) return;
+      if (event.key === 'Tab') {
+        const controls = Array.from(panel.querySelectorAll<HTMLElement>(
+          'a[href], button, input, textarea, select, [tabindex]',
+        )).filter((el) => el.tabIndex >= 0 && !el.matches(':disabled') && el.getClientRects().length > 0);
+        const first = controls[0] ?? panel;
+        const last = controls[controls.length - 1] ?? panel;
+        if (event.shiftKey && (document.activeElement === first || document.activeElement === panel)) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
       if (event.key === 'Escape') {
         event.preventDefault();
         closeRef.current();
@@ -63,9 +81,9 @@ export function Drawer({
   if (!open) return null;
 
   return (
-    <>
+    <div className="drawer-layer">
       <div className="scrim" aria-hidden="true" onClick={onClose} />
-      <div ref={panelRef} className="drawer" role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}>
+      <div ref={panelRef} className={wide ? 'drawer drawer-wide' : 'drawer'} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}>
         <div className="drawer-h">
           <div>
             <h5 id={titleId} className="ct">
@@ -80,6 +98,6 @@ export function Drawer({
         <div className="drawer-b">{children}</div>
         {footer === undefined ? null : <div className="drawer-f">{footer}</div>}
       </div>
-    </>
+    </div>
   );
 }

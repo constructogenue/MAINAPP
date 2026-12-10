@@ -1,0 +1,329 @@
+.po-sheet-page {
+  min-height: 100vh;
+  background: var(--bg);
+  padding: var(--space-250) var(--space-200);
+  color: var(--ink);
+  font-family: var(--font-family-body);
+}
+
+.po-action-bar {
+  max-width: 54rem;
+  margin: 0 auto var(--space-200);
+  padding: var(--space-150) var(--space-200);
+  background: var(--surface);
+  border: var(--border-width) solid var(--line);
+  border-radius: var(--radius-medium);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-150);
+}
+
+.po-action-title {
+  font-size: var(--font-size-body);
+  font-weight: 600;
+  color: var(--ink);
+  margin: 0;
+}
+
+.po-action-sub {
+  font-size: var(--font-size-body-small);
+  color: var(--ink-soft);
+  margin: var(--space-025) 0 0;
+}
+
+.po-action-btns {
+  display: flex;
+  gap: var(--space-100);
+}
+
+.po-sheet {
+  position: relative;
+  max-width: 54rem;
+  margin: 0 auto;
+  background: var(--surface);
+  border: var(--border-width) solid var(--line-strong);
+  padding: var(--space-300) var(--space-350, var(--space-300));
+  overflow: hidden;
+}
+
+.po-draft-watermark {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  opacity: 0.09;
+  transform: rotate(-38deg);
+  font-size: 5.5rem;
+  font-weight: 900;
+  color: var(--ink-faint);
+  white-space: nowrap;
+}
+
+.po-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-200);
+  border-bottom: var(--border-width) solid var(--line-strong);
+  padding-bottom: var(--space-150);
+  margin-bottom: var(--space-200);
+}
+
+.po-company-name {
+  margin: 0;
+  font-size: var(--font-size-heading-small);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--ink);
+}
+
+.po-company-meta {
+  margin-top: var(--space-050);
+  font-size: var(--font-size-body-small);
+  line-height: 1.4;
+  color: var(--ink-soft);
+  white-space: pre-line;
+}
+
+.po-tax-ids {
+  display: flex;
+  gap: var(--space-200);
+  margin-top: var(--space-050);
+}
+
+.po-doc-meta {
+  text-align: right;
+  flex-shrink: 0;
+}
+
+.po-doc-title {
+  margin: 0;
+  font-size: var(--font-size-heading-small);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--accent);
+}
+
+.po-doc-kv {
+  margin-top: var(--space-075);
+  font-size: var(--font-size-body-small);
+  color: var(--ink-soft);
+  line-height: 1.5;
+}
+
+.po-doc-kv strong {
+  color: var(--ink);
+}
+
+.po-status-text {
+  text-transform: uppercase;
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.po-parties {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-150);
+  margin-bottom: var(--space-200);
+}
+
+.po-party-card {
+  border: var(--border-width) solid var(--line);
+  border-radius: var(--radius-small);
+  background: var(--bg);
+  padding: var(--space-150);
+  font-size: var(--font-size-body-small);
+  line-height: 1.45;
+  color: var(--ink);
+}
+
+.po-party-heading {
+  margin: 0 0 var(--space-050);
+  font-size: var(--font-size-heading-xxsmall);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ink-soft);
+}
+
+.po-party-name {
+  margin: 0 0 var(--space-050);
+  font-size: var(--font-size-body);
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.po-items-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--font-size-body-small);
+  margin-bottom: var(--space-200);
+}
+
+.po-items-table th,
+.po-items-table td {
+  border: var(--border-width) solid var(--line);
+  padding: var(--space-075) var(--space-100);
+  vertical-align: top;
+}
+
+.po-items-table thead th {
+  background: var(--bg);
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.po-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.po-center {
+  text-align: center;
+}
+
+.po-summary-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-200);
+  align-items: start;
+  margin-bottom: var(--space-200);
+}
+
+.po-words-box {
+  padding: var(--space-100) var(--space-150);
+  background: var(--accent-soft);
+  border-left: var(--space-050) solid var(--accent);
+  border-radius: 0 var(--radius-small) var(--radius-small) 0;
+}
+
+.po-words-label {
+  font-size: var(--font-size-heading-xxsmall);
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+
+.po-words-text {
+  margin: var(--space-050) 0 0;
+  font-size: var(--font-size-body-small);
+  font-style: italic;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.po-totals-box {
+  background: var(--bg);
+  border: var(--border-width) solid var(--line);
+  border-radius: var(--radius-small);
+  padding: var(--space-100) var(--space-150);
+  font-size: var(--font-size-body-small);
+}
+
+.po-total-row {
+  display: flex;
+  justify-content: space-between;
+  padding: var(--space-050) 0;
+  border-bottom: var(--border-width) solid var(--line);
+}
+
+.po-grand-row {
+  display: flex;
+  justify-content: space-between;
+  padding-top: var(--space-075);
+  font-weight: 700;
+  font-size: var(--font-size-body);
+  color: var(--ink);
+}
+
+.po-grand-value {
+  color: var(--accent);
+}
+
+.po-terms {
+  border-top: var(--border-width) solid var(--line);
+  padding-top: var(--space-150);
+}
+
+.po-terms h3 {
+  margin: 0 0 var(--space-050);
+  font-size: var(--font-size-heading-xxsmall);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--ink);
+}
+
+.po-terms ol {
+  margin: 0;
+  padding-left: var(--space-200);
+  font-size: var(--font-size-body-small);
+  line-height: 1.45;
+  color: var(--ink-soft);
+}
+
+.po-signatures {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-300);
+  margin-top: var(--space-300);
+  text-align: center;
+}
+
+.po-sig-box {
+  padding-top: var(--space-400);
+}
+
+.po-sig-line {
+  width: 11rem;
+  margin: 0 auto;
+  border-top: var(--border-width) solid var(--line-strong);
+  padding-top: var(--space-050);
+}
+
+.po-sig-title {
+  margin: 0;
+  font-size: var(--font-size-body-small);
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.po-sig-sub {
+  margin: var(--space-025) 0 0;
+  font-size: var(--font-size-body-small);
+  color: var(--ink-soft);
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 6mm 8mm;
+  }
+
+  .po-sheet-page {
+    background: var(--surface);
+    padding: 0;
+  }
+
+  .po-action-bar {
+    display: none;
+  }
+
+  .po-sheet {
+    border: none;
+    box-shadow: none;
+    padding: 0;
+    max-width: none;
+  }
+
+  .po-items-table tr {
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+}

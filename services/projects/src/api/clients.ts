@@ -1,5 +1,6 @@
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
+import type { TenantContext } from '@cog/contracts';
 import {
   clientStatus,
   createClientInput,
@@ -7,6 +8,7 @@ import {
 } from '@cog/contracts';
 import { tenantOf, txOf, requestIdFor } from '@cog/service-kit';
 import { createClient, deleteClient, getClient, listClients, updateClient, ClientInUse } from '../application/clients.js';
+import type { TxLike } from '../application/boq-writes.js';
 
 const uuidParam = z.uuid();
 
@@ -22,7 +24,11 @@ function validationFailed(c: Context, error: z.ZodError) {
   );
 }
 
-export function clientRoutes(): Hono {
+export interface ClientRoutesOptions {
+  readonly allocateCustomerNumber?: (tx: TxLike, ctx: TenantContext) => Promise<string>;
+}
+
+export function clientRoutes(options: ClientRoutesOptions = {}): Hono {
   const app = new Hono();
 
   app.get('/', async (c) => {
@@ -38,7 +44,14 @@ export function clientRoutes(): Hono {
   app.post('/', async (c) => {
     const parsed = createClientInput.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return validationFailed(c, parsed.error);
-    const created = await createClient(txOf(c), tenantOf(c).tenantId, parsed.data);
+    const tx = txOf(c);
+    const ctx = tenantOf(c);
+    const created = await createClient(
+      tx,
+      ctx.tenantId,
+      parsed.data,
+      options.allocateCustomerNumber ? () => options.allocateCustomerNumber!(tx, ctx) : undefined,
+    );
     return c.json(created, 201);
   });
 

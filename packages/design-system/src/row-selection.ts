@@ -58,6 +58,7 @@ export function useRowSelection(ids: readonly string[], onOpen?: (id: string) =>
   }, []);
 
   const clear = useCallback(() => {
+    anchorRef.current = undefined;
     setSelected(new Set());
   }, []);
 
@@ -74,7 +75,7 @@ export function useRowSelection(ids: readonly string[], onOpen?: (id: string) =>
   const extendTo = useCallback(
     (from: string, to: string | undefined) => {
       if (to === undefined) return;
-      const anchor = anchorRef.current ?? from;
+      const anchor = anchorRef.current !== undefined && ids.includes(anchorRef.current) ? anchorRef.current : from;
       anchorRef.current = anchor;
       const a = ids.indexOf(anchor);
       const b = ids.indexOf(to);
@@ -86,7 +87,7 @@ export function useRowSelection(ids: readonly string[], onOpen?: (id: string) =>
 
   const rowProps = useCallback(
     (id: string, name: string) => ({
-      tabIndex: id === (activeId ?? ids[0]) ? 0 : -1,
+      tabIndex: id === (activeId !== undefined && ids.includes(activeId) ? activeId : ids[0]) ? 0 : -1,
       'aria-label': name,
       'aria-selected': selected.has(id),
       'data-row': id,
@@ -95,6 +96,7 @@ export function useRowSelection(ids: readonly string[], onOpen?: (id: string) =>
         else nodes.current.set(id, node);
       },
       onKeyDown: (event: KeyboardEvent<HTMLTableRowElement>) => {
+        if (event.target !== event.currentTarget) return;
         const index = ids.indexOf(id);
         if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a') {
           event.preventDefault();

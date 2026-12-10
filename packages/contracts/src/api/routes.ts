@@ -8,6 +8,14 @@ import {
   staffBill,
   vendorPayment,
   vendorPortalPaymentListResponse,
+  paymentRequestListResponse,
+  paymentRequestRecord,
+  createPaymentRequestInput,
+  decidePaymentRequestInput,
+  remitPaymentRequestInput,
+  projectInflowRecord,
+  projectInflowListResponse,
+  recordProjectInflowInput,
   releaseRetentionInput,
   retentionPosition,
   retentionPositionListResponse,
@@ -38,6 +46,7 @@ import {
   createEstimationItemInput,
   createLeadInput,
   createProjectInput,
+  updateProjectInput,
   setProjectStateInput,
   createTakeoffSheetInput,
   convertLeadInput,
@@ -478,6 +487,14 @@ export const API_ROUTES = {
     request: undefined,
     response: project,
     summary: 'One project by id — never by name (TOPOLOGY defect 1).',
+  }),
+
+  updateProject: defineRoute({
+    method: 'PATCH',
+    path: '/api/v1/projects/:projectId',
+    request: updateProjectInput,
+    response: project,
+    summary: 'Edit a project’s code, name, client, or contract value.',
   }),
 
   deleteProject: defineRoute({
@@ -1876,6 +1893,64 @@ export const API_ROUTES = {
     request: undefined,
     response: paymentListResponse,
     summary: 'Vendor payments, newest first, with the month totals. TDS and retention as deducted; provisional marked.',
+  }),
+
+  listPaymentRequests: defineRoute({
+    method: 'GET',
+    path: '/api/v1/money/payment-requests',
+    request: undefined,
+    response: paymentRequestListResponse,
+    summary: 'Payment requests across Procurement, Finance, Director, Approved, and Remitted stages.',
+  }),
+
+  createPaymentRequest: defineRoute({
+    method: 'POST',
+    idempotent: true,
+    path: '/api/v1/money/payment-requests',
+    request: createPaymentRequestInput,
+    response: paymentRequestRecord,
+    summary: 'Raise a payment request into the Treasury approval pipeline.',
+  }),
+
+  decidePaymentRequest: defineRoute({
+    method: 'POST',
+    path: '/api/v1/money/payment-requests/:requestId/decide',
+    request: decidePaymentRequestInput,
+    response: paymentRequestRecord,
+    summary: 'Approve (advance stage) or reject a payment request.',
+  }),
+
+  remitPaymentRequest: defineRoute({
+    method: 'POST',
+    path: '/api/v1/money/payment-requests/:requestId/remit',
+    request: remitPaymentRequestInput,
+    response: paymentRequestRecord,
+    summary: 'Remit / mark an approved payment request as paid with UTR and date.',
+  }),
+
+  postPaymentRequest: defineRoute({
+    method: 'POST',
+    path: '/api/v1/money/payment-requests/:requestId/post',
+    request: undefined,
+    response: paymentRequestRecord,
+    summary: 'Mark a remitted payment request as posted.',
+  }),
+
+  listProjectInflows: defineRoute({
+    method: 'GET',
+    path: '/api/v1/money/projects/:projectId/inflows',
+    request: undefined,
+    response: projectInflowListResponse,
+    summary: 'Direct client inflows / advances recorded on a project.',
+  }),
+
+  recordProjectInflow: defineRoute({
+    method: 'POST',
+    idempotent: true,
+    path: '/api/v1/money/projects/:projectId/inflows',
+    request: recordProjectInflowInput,
+    response: projectInflowRecord,
+    summary: 'Record a client inflow / receipt directly on a project.',
   }),
 
   payBill: defineRoute({

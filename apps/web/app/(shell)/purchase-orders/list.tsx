@@ -1,12 +1,12 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { ACTIONS, API_ROUTES, type Project } from "@cog/contracts";
-import { AppliedFilters, AttachmentClip, ColumnControl, DayDate, Empty, Icon, KebabMenu, ListCard, ListPager, ListTable, ListToolbar, Money, MoneyExact, Notice, PageHeader, Pill, RecordPane, Refusal, Section, Steps, UnreachableState, load, type Column, type Crumb, type Row } from "@cog/design-system";
+import { AppliedFilters, AttachmentClip, ColumnControl, DayDate, Empty, Icon, KebabMenu, ListCard, ListPager, ListTable, ListToolbar, Money, MoneyExact, Notice, PageHeader, Pill, RecordPane, Refusal, Stat, StatRow, Steps, UnreachableState, load, type Column, type Crumb, type Row } from "@cog/design-system";
 import { apiAsCaller } from "../../../lib/api";
 import { columnsIn, terms } from '../../../lib/terms';
 import { drawSteps } from "../../../lib/approval-steps";
 import { exportHref } from "../../../lib/export";
-import { mayExportLists } from "../../../lib/may-export";
+import { myEntitlements, mayExportLists } from "../../../lib/may-export";
 import { namesFor } from "../../../lib/names";
 import { applied, listAddress, pageSizeOf, withView } from "../../../lib/lists";
 import { pageLinks, pageState } from "../../../lib/paging";
@@ -15,7 +15,8 @@ import { chooseColumns } from "../../actions/preferences";
 import { ViewsMenu } from "../../_components/views-menu";
 import { ProjectPageHeader } from "../projects/[projectId]/header";
 import { OrdersTabs } from "./tabs";
-import { NewOrderForm } from "./forms";
+
+import { NewOrderDrawer } from "./new-order-drawer";
 import { ORDER_STATE_OPTIONS, orderStateLabel, orderStateTone } from "./status";
 
 /** The power raising an order needs, as Settings › Roles names it (N-05's pointer). */
@@ -46,13 +47,16 @@ const PROJECT_FILTER_KEYS = ["state", "vendor", "q", "sort"] as const;
 const VALUE = "See every order still waiting on somebody, and which somebody.";
 
 const FIRM_COLUMNS: readonly Column[] = [
-  { key: "raised", label: "Raised", p: 3, num: true, date: true, sort: null },
-  { key: "number", label: "Order", p: 1 },
-  { key: "vendor", label: "Vendor", p: 3 },
+  { key: "number", label: "PO Number", p: 1 },
+  { key: "raised", label: "PO Date", p: 3, num: true, date: true, sort: null },
+  { key: "vendor", label: "Vendor Partner", p: 2 },
   { key: "project", label: "Project", p: 3 },
   { key: "status", label: "Status", p: 2 },
-  { key: "total", label: "Total", p: 2, num: true, sort: null },
-  { key: "rates", label: "Rates", p: 2 },
+  { key: "payment", label: "Payment", p: 2 },
+  { key: "total", label: "PO Value", p: 2, num: true, sort: null },
+  { key: "billed", label: "Invoice Received", p: 2, num: true },
+  { key: "paid", label: "Paid Amount", p: 2, num: true },
+  { key: "balance", label: "Balance", p: 2, num: true },
   { key: "clip", label: "", p: 3, clip: true },
 ];
 
@@ -65,20 +69,20 @@ export async function OrdersList({
   project: Project | null;
 }): Promise<ReactNode> {
   const client = await apiAsCaller();
-  const t = await terms();
+
   const LIST = project === null ? 'orders' : 'project-orders';
   const BASE = project === null ? '/purchase-orders' : `/projects/${project.id}/orders`;
   // an order opened from a project's list opens inside the project, with its bar, crumbs and menu (N-11)
   const orderHref = (orderId: string): string => `${BASE}/${orderId}`;
   const FILTER_KEYS = project === null ? FIRM_FILTER_KEYS : PROJECT_FILTER_KEYS;
-  const COLUMNS = columnsIn(project === null ? FIRM_COLUMNS : FIRM_COLUMNS.filter((c) => c.key !== 'project'), t);
+
 
   // a saved view fills the address in where it is silent
   const viewId = raw["view"] ?? null;
-  const views = await load(client, API_ROUTES.savedViews, {
+  const viewsRead = load(client, API_ROUTES.savedViews, {
     query: { list: LIST },
   });
-  const view = viewId === null || views.kind !== "ok" ? null : (views.data.items.find((v) => v.id === viewId) ?? null);
+  const view = viewId === null ? null : await viewsRead.then((views) => views.kind !== "ok" ? null : (views.data.items.find((v) => v.id === viewId) ?? null));
   const params = withView(raw, view?.criteria ?? null);
 
   // an address carrying a state the list does not know is read as All,
@@ -104,8 +108,10 @@ export async function OrdersList({
     ...(projectFilter === "" ? {} : { projectId: projectFilter }),
     ...(q === "" ? {} : { q }),
   };
-  const [orders, everyOrder, vendors, projects, nextNumber, deviations, blocked, prefs, me, open, approval, tenantModules] =
+  const [t, views, orders, everyOrder, vendors, projects, nextNumber, deviations, blocked, prefs, me, open, approval, tenantModules] =
     await Promise.all([
+      terms(),
+      viewsRead,
       load(client, API_ROUTES.listPurchaseOrders, { query: listQuery }),
       anyFilter ? load(client, API_ROUTES.listPurchaseOrders, { query: { limit: "1", ...(project === null ? {} : { projectId: project.id }) } }) : null,
       load(client, API_ROUTES.listVendors, { query: { limit: "200" } }),
@@ -115,13 +121,14 @@ export async function OrdersList({
       openId === null ? null : load(client, API_ROUTES.listRateDeviations, { query: { purchaseOrderId: openId, limit: "200" } }),
       load(client, API_ROUTES.blockedApprovals, {}),
       load(client, API_ROUTES.preferences, {}),
-      load(client, API_ROUTES.myEntitlements, {}),
+      myEntitlements(),
       openId === null ? null : load(client, API_ROUTES.getPurchaseOrder, { params: { id: openId } }),
       // the open order's steps, decided by workflow: this screen draws them
       openId === null ? null : load(client, API_ROUTES.purchaseOrderApprovalSteps, { params: { id: openId } }),
       // inside a project: whether the procurement plan, an optional workflow, is switched on (its tab, CF-RG-90)
       project === null ? null : load(client, API_ROUTES.modules, {}),
     ]);
+  const COLUMNS = columnsIn(project === null ? FIRM_COLUMNS : FIRM_COLUMNS.filter((c) => c.key !== 'project'), t);
   // a modules read that failed leaves the tab drawn, as every gated entry is on a failed read (`lib/routes.ts`)
   const planOn = tenantModules === null || tenantModules.kind !== 'ok' || tenantModules.data.items.some((m) => m.key === 'procurement_plan' && m.enabled);
 
@@ -196,13 +203,13 @@ export async function OrdersList({
             base={BASE}
             views={views.data.items}
             currentViewId={view?.id ?? null}
-            defaultName="All orders"
+            defaultName="Purchase Orders"
             criteria={criteria}
             columns={chosen}
             mayShare={mayShare}
           />
         ) : (
-          "All orders"
+          "Purchase Orders"
         )
       }
       help={VALUE}
@@ -234,10 +241,19 @@ export async function OrdersList({
       }
       primary={
         mayRaise ? (
-          <Link className="btn primary" href={`${hrefFor({ new: "1" })}#raise-order`}>
-            <Icon name="plus" />
-            Raise an order
-          </Link>
+          <NewOrderDrawer
+            vendors={vendorOptions}
+            projectRequired={onlyOwnProjects}
+            {...((project?.id ?? params["projectId"]) === undefined ? {} : { defaultProjectId: project?.id ?? params["projectId"] })}
+            noOwnProjects={onlyOwnProjects && project === null && projects.kind === "ok" && projects.data.items.length === 0}
+            projects={
+              project !== null
+                ? [[project.id, `${project.code} — ${project.name}`] as const]
+                : projects.kind === "ok"
+                  ? projects.data.items.map((p) => [p.id, `${p.code} — ${p.name}`] as const)
+                  : []
+            }
+          />
         ) : undefined
       }
     />
@@ -262,30 +278,24 @@ export async function OrdersList({
   const rows: Row[] = orders.data.items.map((o) => {
     const code = o.projectId === null ? null : (projectCodeOf.get(o.projectId) ?? null);
     const vendorName = o.vendorName ?? `${t.vendor} no longer registered`;
-    const rate =
-      o.rateCheck === "above" ? (
-        <Pill key="a" tone="warn">
-          Above agreed rate
-        </Pill>
-      ) : o.rateCheck === "within" ? (
-        <span key="a" className="muted">
-          Within agreed rates
-        </span>
-      ) : (
-        <span key="a" className="muted">
-          No agreed rate
-        </span>
-      );
+    const paidWire = o.paid ?? "0";
+    const balanceWire = o.balance ?? o.gross;
+    const paymentStatus =
+      o.gross !== "0" && balanceWire === "0"
+        ? { label: "Paid", tone: "ok" as const }
+        : paidWire !== "0"
+          ? { label: "Partial", tone: "warn" as const }
+          : { label: "Unpaid", tone: "idle" as const };
     return {
       key: o.id,
       href: hrefFor({ order: o.id }),
       open: o.id === openId,
       selectLabel: o.number,
       cells: [
-        <DayDate key="r" iso={o.createdAt} />,
         <Link key="n" href={orderHref(o.id)}>
           <span className="nowrap">{o.number}</span>
         </Link>,
+        <DayDate key="r" iso={o.createdAt} />,
         vendorName,
         ...(project === null
           ? [
@@ -303,8 +313,13 @@ export async function OrdersList({
         <Pill key="s" tone={orderStateTone(o.state)}>
           {orderStateLabel(o.state)}
         </Pill>,
+        <Pill key="pay" tone={paymentStatus.tone}>
+          {paymentStatus.label}
+        </Pill>,
         <MoneyExact key="t" wire={o.gross} />,
-        rate,
+        <MoneyExact key="b" wire={o.billed} />,
+        <MoneyExact key="pd" wire={paidWire} />,
+        <MoneyExact key="bal" wire={balanceWire} />,
         <AttachmentClip key="c" what={null} />,
       ],
       detail: (
@@ -564,6 +579,31 @@ export async function OrdersList({
   return (
     <>
       {header}
+      {project === null && me.kind === 'ok' ? (
+        <nav className="workspace-links" aria-label="Procurement workflow">
+          {me.data.modules.includes('boq') ? <Link href="/boq">BOQ</Link> : null}
+          {me.data.modules.includes('vendors') ? <><Link href="/vendors">Vendors</Link><Link href="/vendors/rate-contracts">Agreed rates</Link></> : null}
+          <Link href="/purchase-orders" aria-current="page">Orders</Link>
+          <Link href="/approvals">Approvals</Link>
+          {me.data.modules.includes('inventory') ? <Link href="/inventory">Stock</Link> : null}
+          {me.data.modules.includes('payments') ? <><Link href="/money/bills">Bills</Link><Link href="/money/payments">Payments</Link></> : null}
+        </nav>
+      ) : null}
+      <StatRow n={3}>
+        <Stat label={anyFilter ? "Matching orders" : "Orders"} value={orders.data.count} />
+        <Stat label="Waiting for approval" value={waiting ?? 'Unavailable'} note={project ? 'Project total' : 'Across projects'} />
+        <Stat label="Approved orders" note="On this page" value={orders.data.items.filter((o) => o.state === 'approved').length} />
+      </StatRow>
+      <nav className="tabs" aria-label="Order status">
+        <Link href={hrefFor({ state: undefined })} aria-current={stateFilter === '' ? 'page' : undefined}>
+          All
+        </Link>
+        {ORDER_STATE_OPTIONS.map(([value, label]) => (
+          <Link key={value} href={hrefFor({ state: value })} aria-current={stateFilter === value ? 'page' : undefined}>
+            {label}
+          </Link>
+        ))}
+      </nav>
       <ListCard
         label="Orders"
         toolbar={totalCount === 0 ? undefined : toolbar}
@@ -588,34 +628,7 @@ export async function OrdersList({
         {body}
       </ListCard>
 
-      {params["new"] === "1" && mayRaise ? (
-        <Section bare title="Raise an order">
-          <div className="card-b" id="raise-order">
-            {vendorOptions.length === 0 ? (
-              <p className="muted">
-                No active vendor is registered. <Link href="/vendors">Register one first.</Link>
-              </p>
-            ) : onlyOwnProjects && project === null && projects.kind === "ok" && projects.data.items.length === 0 ? (
-              <p className="muted">
-                Your role reaches only the projects you are on, and you are on none yet. An administrator puts you on a project from its Team page.
-              </p>
-            ) : (
-              <NewOrderForm
-                vendors={vendorOptions}
-                projectRequired={onlyOwnProjects}
-                defaultProjectId={project?.id ?? params["projectId"]}
-                projects={
-                  project !== null
-                    ? [[project.id, `${project.code} — ${project.name}`] as const]
-                    : projects.kind === "ok"
-                      ? projects.data.items.map((p) => [p.id, `${p.code} — ${p.name}`] as const)
-                      : []
-                }
-              />
-            )}
-          </div>
-        </Section>
-      ) : null}
+
     </>
   );
 }

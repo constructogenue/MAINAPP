@@ -1,3 +1,4 @@
+import { myEntitlements } from '../../../lib/may-export';
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { API_ROUTES } from '@cog/contracts';
@@ -71,8 +72,8 @@ export default async function EstimationPage({ searchParams }: { searchParams: P
   const client = await apiAsCaller();
 
   const viewId = raw['view'] ?? null;
-  const views = await load(client, API_ROUTES.savedViews, { query: { list: LIST } });
-  const view = viewId === null || views.kind !== 'ok' ? null : (views.data.items.find((v) => v.id === viewId) ?? null);
+  const viewsRead = load(client, API_ROUTES.savedViews, { query: { list: LIST } });
+  const view = viewId === null ? null : await viewsRead.then((views) => views.kind !== 'ok' ? null : (views.data.items.find((v) => v.id === viewId) ?? null));
   const params = withView(raw, view?.criteria ?? null);
 
   const tradeFilter = params['trade'] ?? '';
@@ -80,13 +81,14 @@ export default async function EstimationPage({ searchParams }: { searchParams: P
   const limit = pageSizeOf(params);
   const paging = pageState(params, '', limit);
 
-  const [items, every, trades, prefs, me] = await Promise.all([
+  const [views, items, every, trades, prefs, me] = await Promise.all([
+    viewsRead,
     load(client, API_ROUTES.listEstimationItems, { query: { ...paging.query, ...(tradeFilter === '' ? {} : { trade: tradeFilter }) } }),
     anyFilter ? load(client, API_ROUTES.listEstimationItems, { query: { limit: '1' } }) : null,
     // the trade list, so the screen offers it rather than inviting free text
     load(client, API_ROUTES.tradePackages, {}),
     load(client, API_ROUTES.preferences, {}),
-    load(client, API_ROUTES.myEntitlements, {}),
+    myEntitlements(),
   ]);
   const { hrefFor, perPageHrefs, clearAll, criteria } = listAddress(BASE, params, FILTER_KEYS);
 
@@ -265,8 +267,7 @@ export default async function EstimationPage({ searchParams }: { searchParams: P
 
       <Section title="What a base rate is" sub="pre-tax, from four factors">
         <p>
-          Material, labour and equipment make the direct cost; overhead and margin are applied to it at the item’s own percentages. Whether a BOQ rate carries GST is an open question (PO-16), so no
-          rate here carries one, and the previous system’s 54 preset rates and its default 6% overhead and 15% margin are not seeded — none has a stated basis (PO-15).
+          Material, labour and equipment make the direct cost; overhead and margin are applied to it at the item’s own percentages. All base rates are pre-tax; GST is applied on purchase orders and client invoices.
         </p>
       </Section>
     </>

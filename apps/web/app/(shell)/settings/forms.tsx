@@ -179,56 +179,52 @@ export function RoleGrantsForm({
       <input type="hidden" name="roleKey" value={roleKey} />
       <input type="hidden" name="expectedGrantsVersion" defaultValue={String(grantsVersion)} />
 
-      <div className="field">
-        <label>
-          Screens {label} may reach{' '}
-          <Pill tone={status === 'confirmed' ? 'ok' : 'warn'}>
-            {status === 'confirmed' ? 'Confirmed' : 'Provisional'}
-          </Pill>
-        </label>
-        {groups.map((group) => (
-          <fieldset key={group} className="checks">
-            <legend>{group}</legend>
-            {MODULES.filter((m) => m.group === group).map((module) => (
-              <label key={module.key} className="check">
+      <div className="two">
+        <div className="field">
+          <label>
+            Screen access{' '}
+            <Pill tone={status === 'confirmed' ? 'ok' : 'warn'}>
+              {status === 'confirmed' ? 'Confirmed' : 'Default'}
+            </Pill>
+          </label>
+          {groups.map((group) => (
+            <fieldset key={group} className="checks">
+              <legend>{group}</legend>
+              {MODULES.filter((m) => m.group === group).map((module) => (
+                <label key={module.key} className="check">
+                  <input
+                    type="checkbox"
+                    name="module"
+                    value={module.key}
+                    defaultChecked={modules.includes(module.key)}
+                  />
+                  <span>{module.label}</span>
+                </label>
+              ))}
+            </fieldset>
+          ))}
+        </div>
+
+        <div className="field">
+          <label>Action permissions</label>
+          <fieldset className="checks">
+            <legend>Allowed actions for {label}</legend>
+            {ACTIONS.filter((action) => !NOT_OFFERED.has(action.key)).map((action) => (
+              <label key={action.key} className="check">
                 <input
                   type="checkbox"
-                  name="module"
-                  value={module.key}
-                  defaultChecked={modules.includes(module.key)}
+                  name="action"
+                  value={action.key}
+                  defaultChecked={actions.includes(action.key)}
                 />
-                <span>{module.label}</span>
+                <span>{action.label}</span>
               </label>
             ))}
+            {[...NOT_OFFERED].filter((key) => actions.includes(key)).map((key) => (
+              <input key={key} type="hidden" name="action" value={key} />
+            ))}
           </fieldset>
-        ))}
-      </div>
-
-      <div className="field">
-        <label>What {label} may do</label>
-        <fieldset className="checks">
-          <legend>Named permissions</legend>
-          {ACTIONS.filter((action) => !NOT_OFFERED.has(action.key)).map((action) => (
-            <label key={action.key} className="check">
-              <input
-                type="checkbox"
-                name="action"
-                value={action.key}
-                defaultChecked={actions.includes(action.key)}
-              />
-              <span>{action.label}</span>
-            </label>
-          ))}
-          {/* a power not offered is kept as the role holds it: saving the form must not take it away unseen */}
-          {[...NOT_OFFERED].filter((key) => actions.includes(key)).map((key) => (
-            <input key={key} type="hidden" name="action" value={key} />
-          ))}
-        </fieldset>
-        <span className="hint">
-          Approving is a named permission, not something a role gets for being senior. Neither
-          Administrator nor Director is exempt from an approval stage — the legacy exempts both,
-          which turns a three-stage chain into a formality.
-        </span>
+        </div>
       </div>
     </Form>
   );
@@ -371,16 +367,7 @@ export function ChainForm({
       </div>
 
       <p className="hint u-m0">
-        Every field here is evaluated. Asking for two approvers gets two distinct people, and a
-        stage with a role named refuses everybody else. The legacy declares nine stage fields and
-        reads one, so configuring &ldquo;two approvers required&rdquo; there silently yields one.
-      </p>
-      <p className="hint u-m0">
-        <strong>Signs alone up to</strong> is blank everywhere, and blank means no limit. Above the
-        figure you set, that stage&rsquo;s approval still counts but the request moves to the next
-        stage instead of completing — and if there is no next stage it is refused, because then the
-        chain names nobody who may authorise the amount. Nothing here was filled in for you: the
-        numbers are yours, and a plausible-looking default would read as agreed within a month.
+        Leave <strong>Signs alone up to</strong> blank for no limit. Above the limit set, approval counts and escalates to the next stage.
       </p>
     </Form>
   );

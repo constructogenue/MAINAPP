@@ -214,8 +214,8 @@ export const DEFAULT_ROLES: readonly RoleDefault[] = [
     key: 'admin',
     label: 'Administrator',
     modules: MODULE_KEYS as readonly ModuleKey[],
-    // `create_po`: the first administrator of a new firm raises its orders (N-05; 0124)
-    actions: ['manage_users', 'manage_settings', 'export_data', 'view_analytics', 'create_po', 'see_all_projects'],
+    // `create_po` & `approve_po`: the first administrator of a new firm raises and approves orders
+    actions: ['manage_users', 'manage_settings', 'export_data', 'view_analytics', 'create_po', 'approve_po', 'see_all_projects'],
   },
   {
     key: 'director',

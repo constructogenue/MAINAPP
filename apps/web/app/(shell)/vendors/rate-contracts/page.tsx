@@ -29,7 +29,7 @@ import {
 import { apiAsCaller } from '../../../../lib/api';
 import { columnsIn, terms } from '../../../../lib/terms';
 import { exportHref } from '../../../../lib/export';
-import { mayExportLists } from '../../../../lib/may-export';
+import { myEntitlements, mayExportLists } from '../../../../lib/may-export';
 import { applied, listAddress, pageSizeOf, withView } from '../../../../lib/lists';
 import { pageLinks, pageState } from '../../../../lib/paging';
 import { rememberColumns } from '../../../actions/preferences';
@@ -81,11 +81,10 @@ const CONTRACT_WORD: Readonly<Record<string, string>> = { draft: 'Draft', active
 export default async function RateContractsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }): Promise<ReactNode> {
   const raw = await searchParams;
   const client = await apiAsCaller();
-  const t = await terms();
 
   const viewId = raw['view'] ?? null;
-  const views = await load(client, API_ROUTES.savedViews, { query: { list: LIST } });
-  const view = viewId === null || views.kind !== 'ok' ? null : (views.data.items.find((v) => v.id === viewId) ?? null);
+  const viewsRead = load(client, API_ROUTES.savedViews, { query: { list: LIST } });
+  const view = viewId === null ? null : await viewsRead.then((views) => views.kind !== 'ok' ? null : (views.data.items.find((v) => v.id === viewId) ?? null));
   const params = withView(raw, view?.criteria ?? null);
 
   const tradeFilter = (params['trade'] ?? '').toUpperCase();
@@ -95,7 +94,9 @@ export default async function RateContractsPage({ searchParams }: { searchParams
   const paging = pageState(params, '', limit);
 
   // one paged read, filtered on the server; the menus and the stats come with it (later-list item 7)
-  const [library, vendors, prefs, me] = await Promise.all([
+  const [t, views, library, vendors, prefs, me] = await Promise.all([
+    terms(),
+    viewsRead,
     load(client, API_ROUTES.rateLibrary, {
       query: {
         ...paging.query,
@@ -106,7 +107,7 @@ export default async function RateContractsPage({ searchParams }: { searchParams
     // a lookup, for the picker and the filter: the widest window the endpoint allows
     load(client, API_ROUTES.listVendors, { query: { limit: '200' } }),
     load(client, API_ROUTES.preferences, {}),
-    load(client, API_ROUTES.myEntitlements, {}),
+    myEntitlements(),
   ]);
   // every contract, for the section below the analysis: only what is in force reaches the analysis
   const [contracts, editing] = await Promise.all([

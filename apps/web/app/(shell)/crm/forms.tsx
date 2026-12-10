@@ -6,7 +6,7 @@ import { convertLead, createLead, deleteLead, moveLeadStage, updateLead } from '
 import { editStageOptions } from './stage';
 
 const PROBABILITY_HINT =
-  'A whole percent, entered by you. It is never derived from the stage — four ladders in the legacy disagree by up to fifteen points (CRM-01).';
+  'A whole percent, entered by you based on deal stage and client readiness.';
 
 function LeadFields({ lead, clientNames }: { lead?: LeadDefaults; clientNames?: readonly string[] }): ReactNode {
   const clientsListId = useId();

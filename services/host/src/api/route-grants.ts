@@ -146,6 +146,13 @@ export const ROUTE_GRANTS: Readonly<Record<string, RouteGrant>> = {
   [`GET ${V}/money/client-invoices/ageing`]: m('client_billing', 'see what clients owe'),
   [`GET ${V}/money/payments`]: m('payments', 'see payments'),
   [`GET ${V}/money/payments/:paymentId`]: m('payments', 'see payments'),
+  [`GET ${V}/money/payment-requests`]: m('payments', 'see payment requests'),
+  [`POST ${V}/money/payment-requests`]: m('payments', 'raise a payment request'),
+  [`POST ${V}/money/payment-requests/:requestId/decide`]: m('payments', 'approve or reject a payment request'),
+  [`POST ${V}/money/payment-requests/:requestId/remit`]: m('payments', 'remit a payment request'),
+  [`POST ${V}/money/payment-requests/:requestId/post`]: m('payments', 'post a payment request'),
+  [`GET ${V}/money/projects/:projectId/inflows`]: m('client_billing', 'see project inflows'),
+  [`POST ${V}/money/projects/:projectId/inflows`]: m('client_billing', 'record client inflow'),
   [`GET ${V}/money/retention`]: m('payments', 'see retention'),
   [`GET ${V}/money/retention/:holdingId`]: m('payments', 'see retention'),
   [`POST ${V}/money/retention/:holdingId/release`]: held('payments', 'approve_payment', 'release retention', MONEY),
@@ -166,6 +173,7 @@ export const ROUTE_GRANTS: Readonly<Record<string, RouteGrant>> = {
   // its code, name, client, state and contract value: the header every page under a project draws, for every
   // role given any section of it (N-03). Cost and margin are not in it; they are the rollup's (`projects`)
   [`GET ${V}/projects/:projectId`]: open(EVERY_SCREEN + ": a project's header (with its contract value), drawn on every page under it"),
+  [`PATCH ${V}/projects/:projectId`]: m('projects', 'edit project details'),
   [`POST ${V}/projects/:projectId/state`]: m('projects', "change a project's stage"),
   [`DELETE ${V}/projects/:projectId`]: m('projects', 'delete a project'),
   [`GET ${V}/projects/:projectId/team`]: m('project_team', 'see the project team'),

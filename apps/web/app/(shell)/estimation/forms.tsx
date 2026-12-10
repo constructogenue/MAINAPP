@@ -58,9 +58,7 @@ export function NewEstimationForm({
         <Field name="marginPct" label={FACTORS.margin} required defaultValue="15" />
       </div>
       <p className="hint u-m0">
-        There is no GST field. Whether a BOQ rate carries GST is <strong>PO-16</strong> and
-        unanswered; a default of 18% here would answer it by accident. The defaults shown are
-        placeholders, not agreed values — the commercial defaults are PO-15.
+        Rates are pre-tax (excluding GST). Overhead and margin percentages shown are starting defaults and can be adjusted per item.
       </p>
     </Form>
   );

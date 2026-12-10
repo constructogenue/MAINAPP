@@ -110,6 +110,7 @@ export const ROUTES: readonly RouteEntry[] = [
   R('/projects/[projectId]/selections', 'Selections', 'Project', 'project', 'design_build', null, { optional: 'room_selections' }),
   R('/projects/[projectId]/joinery', 'Joinery', 'Project', 'project', 'design_build', null, { optional: 'joinery_packages' }),
   R('/projects/[projectId]/boq', 'BOQ', 'Project', 'project', 'boq', null),
+  R('/boq', 'BOQ', 'Projects', 'firm', 'boq', null),
   R('/projects/[projectId]/boq/[itemId]', 'A BOQ line', 'Project', 'neither', 'boq', null, { via: '/projects/[projectId]/boq' }),
   R('/projects/[projectId]/takeoff', 'Takeoff', 'Project', 'project', 'estimation', null),
   // a sheet's own page, reached from the Takeoff list (CF-PRJ-24)
