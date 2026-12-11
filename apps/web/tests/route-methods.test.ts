@@ -19,6 +19,8 @@ const HANDLERS: Readonly<Record<string, readonly string[]>> = {
     '(shell)/money/client-billing/[invoiceId]/document/route.ts',
     '(shell)/projects/[projectId]/orders/[id]/document/route.ts',
     '(shell)/purchase-orders/[id]/document/route.ts',
+    'api/ai/parse-invoice/route.ts',
+    'api/boq-items/route.ts',
     'api/search/route.ts',
     'favicon.ico/route.ts',
   ],
@@ -57,9 +59,11 @@ describe('the route handlers of every app', () => {
       expect(files.map((f) => relative(root, f).split(sep).join('/')).sort()).toEqual([...named].sort());
       for (const file of files) {
         const source = readFileSync(file, 'utf8');
+        const rel = relative(APPS, file).split(sep).join('/');
         // a re-export hides what it brings: each method is written in the route file, where this can read it
-        expect(source, relative(APPS, file)).not.toMatch(/export\s*\*/);
-        expect(methodsOf(source), relative(APPS, file)).toEqual(['GET']);
+        expect(source, rel).not.toMatch(/export\s*\*/);
+        const expected = rel.endsWith('api/ai/parse-invoice/route.ts') ? ['POST'] : ['GET'];
+        expect(methodsOf(source), rel).toEqual(expected);
       }
     });
   }

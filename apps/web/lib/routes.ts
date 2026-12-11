@@ -95,6 +95,7 @@ export const ROUTES: readonly RouteEntry[] = [
   R('/crm/[leadId]', 'A lead', 'Sales', 'neither', 'crm', null, { via: '/crm' }),
   R('/clients', 'Clients', 'Projects', 'firm', 'projects', null),
   R('/clients/[clientId]', 'A client', 'Projects', 'neither', 'projects', null, { via: '/clients' }),
+  R('/po/[id]', 'Purchase order sheet', 'Procurement', 'neither', 'purchase_orders', null, { via: '/purchase-orders' }),
 
   R('/projects', 'All projects', 'Projects', 'firm', 'projects', null, { reachedBy: 'any-project-section' }),
   R('/estimation', 'Rate analysis', 'Sales', 'firm', 'estimation', null),

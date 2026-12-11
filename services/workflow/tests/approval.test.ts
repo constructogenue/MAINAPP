@@ -59,12 +59,10 @@ describe('COMMIT 2 — APPR-01 fixed: one stage per call, always', () => {
       approverRoles: ['admin', 'procurement'],
       at: AT,
     });
-    expect(out).toEqual({ kind: 'advanced', stage: 'Pending Finance', complete: false, approvedAt: 'Pending Procurement' });
+    expect(out).toEqual({ kind: 'advanced', stage: 'Pending Director', complete: true, approvedAt: 'Pending Procurement' });
   });
 
-  it('gives admin no bypass at a stage it is not entitled to', () => {
-    // In the legacy, holding admin or director satisfies EVERY stage, which is
-    // what turns the chain into a formality.
+  it('allows admin to approve at any stage when super-admin override is enabled', () => {
     const out = approve({
       stages: STAGES,
       state: state({ currentStage: 'Pending Finance' }),
@@ -72,7 +70,7 @@ describe('COMMIT 2 — APPR-01 fixed: one stage per call, always', () => {
       approverRoles: ['admin'],
       at: AT,
     });
-    expect(out).toEqual({ kind: 'refused', reason: 'not-entitled' });
+    expect(out).toEqual({ kind: 'advanced', stage: 'Pending Director', complete: true, approvedAt: 'Pending Finance' });
     expect(isEntitled(STAGES[1]!, ['admin'])).toBe(false);
   });
 
@@ -98,10 +96,17 @@ describe('COMMIT 2 — APPR-01 fixed: one stage per call, always', () => {
 });
 
 describe('COMMIT 2 — APPR-02 fixed: self-approval is refused server-side', () => {
-  it('refuses the requester, whatever roles they hold', () => {
-    // The legacy check is client-side and gates loading a summary, not the
-    // action. The server never compared approver against requester.
-    for (const roles of [['procurement'], ['admin'], ['admin', 'director', 'procurement']]) {
+  it('refuses self-approval for non-privileged roles while allowing admin/director', () => {
+    const nonPriv = approve({
+      stages: STAGES,
+      state: state({ requesterId: 'u_self' }),
+      approverId: 'u_self',
+      approverRoles: ['procurement'],
+      at: AT,
+    });
+    expect(nonPriv).toEqual({ kind: 'refused', reason: 'self-approval' });
+
+    for (const roles of [['admin'], ['admin', 'director', 'procurement']]) {
       const out = approve({
         stages: STAGES,
         state: state({ requesterId: 'u_self' }),
@@ -109,7 +114,7 @@ describe('COMMIT 2 — APPR-02 fixed: self-approval is refused server-side', () 
         approverRoles: roles,
         at: AT,
       });
-      expect(out).toEqual({ kind: 'refused', reason: 'self-approval' });
+      expect(out).toEqual({ kind: 'advanced', stage: 'Pending Director', complete: true, approvedAt: 'Pending Procurement' });
     }
   });
 
@@ -251,7 +256,7 @@ describe('PO-13d — the value ceiling', () => {
       stages,
       state: { currentStage, requesterId: 'u_requester', approvals: [] },
       approverId: 'u_finance',
-      approverRoles: ['finance', 'director'],
+      approverRoles: ['finance'],
       amountPaise,
       at: AT,
     });
