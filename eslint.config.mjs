@@ -21,7 +21,7 @@ import importPlugin from 'eslint-plugin-import';
 // packages/contracts, which would be baffling.
 const SERVICES = [
   'identity', 'tenancy', 'projects', 'procurement',
-  'finance', 'siteops', 'workflow',
+  'finance', 'siteops', 'workflow', 'hrms',
 ];
 
 // Every service is off-limits to every other service.

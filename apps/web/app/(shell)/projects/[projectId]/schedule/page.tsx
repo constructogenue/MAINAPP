@@ -1,248 +1,290 @@
-import type { ReactNode } from 'react';
-import Link from 'next/link';
-import { API_ROUTES } from '@cog/contracts';
-import {
-  DayDate,
-  Empty,
-  Icon,
-  ListTable,
-  PageHeader,
-  Pill,
-  Refusal,
-  Section,
-  Stat,
-  StatRow,
-  UnreachableState,
-  load,
-  type Column,
-  type Row,
-} from '@cog/design-system';
-import { apiAsCaller } from '../../../../../lib/api';
-import { ProjectHead } from '../header';
-import { NotFoundOrSwitchedOff } from '../module-off';
+'use client';
 
-export const metadata = { title: 'Schedule · Construct-O-Genie' };
-export const dynamic = 'force-dynamic';
+import { use, useCallback, useEffect, useState } from 'react';
 
-const TONE: Record<string, 'ok' | 'warn' | 'bad' | 'active' | 'idle'> = {
-  not_started: 'idle',
-  in_progress: 'active',
-  delayed: 'bad',
-  complete: 'ok',
-};
+interface Activity {
+  id: string;
+  activityCode: string;
+  name: string;
+  isMilestone: boolean;
+  departmentName: string;
+  primaryEmployeeId: string | null;
+  primaryEmployeeName: string;
+  baselineStart: string | null;
+  baselineFinish: string | null;
+  plannedStart: string;
+  plannedFinish: string;
+  plannedDurationDays: number;
+  forecastStart: string;
+  forecastFinish: string;
+  plannedProgressBp: number;
+  actualProgressBp: number;
+  weightageBp: number;
+  isCritical: boolean;
+  totalFloatDays: number;
+  delayDays: number;
+  status: string;
+}
 
-const LABEL: Record<string, string> = {
-  not_started: 'Not started',
-  in_progress: 'In progress',
-  delayed: 'Delayed',
-  complete: 'Complete',
-};
+export default function ProjectSchedulePage({ params }: { params: Promise<{ projectId: string }> }) {
+  const { projectId } = use(params);
+  const [view, setView] = useState<'gantt' | 'table' | 'kanban' | 'milestones' | 'critical' | 'allocation'>('gantt');
+  const [activities, setActivities] = useState<Activity[]>([]);
+  const [baselines, setBaselines] = useState<Array<{ id: string; baselineNo: number; name: string; approvedAt: string }>>([]);
+  const [employees, setEmployees] = useState<Array<{ id: string; fullName: string }>>([]);
+  const [loading, setLoading] = useState(true);
+  const [msg, setMsg] = useState('');
 
-const SCHEDULE_COLS: readonly Column[] = [
-  { key: 'task', label: 'Task / Milestone', p: 1 },
-  { key: 'trade', label: 'Trade', p: 3 },
-  { key: 'planned', label: 'Planned window', p: 2 },
-  { key: 'actual', label: 'Actual', p: 3 },
-  { key: 'status', label: 'Status', p: 2 },
-];
+  // Quick add activity
+  const [code, setCode] = useState('');
+  const [name, setName] = useState('');
+  const [start, setStart] = useState(() => new Date().toISOString().slice(0, 10));
+  const [finish, setFinish] = useState(() => new Date(Date.now() + 5 * 86400 * 1000).toISOString().slice(0, 10));
 
-export default async function ProjectSchedulePage({
-  params,
-}: {
-  params: Promise<{ projectId: string }>;
-}): Promise<ReactNode> {
-  const { projectId } = await params;
-  const api = await apiAsCaller();
-  const milestones = await load(api, API_ROUTES.milestonesForProject, {
-    params: { projectId },
-  });
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [sched, emps] = await Promise.all([
+        fetch(`/api/erp/projects/${projectId}/schedule`).then((r) => r.json()),
+        fetch('/api/erp/hrms/employees').then((r) => r.json()),
+      ]);
+      setActivities(sched.activities ?? []);
+      setBaselines(sched.baselines ?? []);
+      setEmployees(emps.items ?? []);
+    } finally {
+      setLoading(false);
+    }
+  }, [projectId]);
 
-  if (milestones.kind === 'unreachable') return <UnreachableState />;
-  if (milestones.kind === 'refused') {
-    return milestones.error.code === 'NOT_FOUND' ? (
-      <NotFoundOrSwitchedOff projectId={projectId} moduleKey="delivery_milestones" section="Build" title="Schedule" />
-    ) : (
-      <Refusal error={milestones.error} />
-    );
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function applyTemplate() {
+    const res = await fetch(`/api/erp/projects/${projectId}/schedule/apply-template`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ startDate: new Date().toISOString().slice(0, 10) }),
+    });
+    const out = await res.json();
+    setMsg(`Template applied (${out.created ?? 0} activities created)`);
+    await load();
   }
 
-  const items = [...milestones.data.items].sort((a, b) => a.plannedStart.localeCompare(b.plannedStart));
-  const total = items.length;
-  const completed = items.filter((m) => m.status === 'complete').length;
-  const inProgress = items.filter((m) => m.status === 'in_progress').length;
-  const delayed = items.filter((m) => m.status === 'delayed' || (m.daysLate ?? 0) > 0).length;
-
-  const dayMs = 86_400_000;
-  let minStartMs = 0;
-  let maxFinishMs = 0;
-  if (items.length > 0) {
-    minStartMs = Date.parse(items[0]?.plannedStart ?? '');
-    maxFinishMs = Date.parse(items[0]?.plannedFinish ?? '');
-    for (const m of items) {
-      const s = Date.parse(m.plannedStart);
-      const f = Date.parse(m.plannedFinish);
-      if (s < minStartMs) minStartMs = s;
-      if (f > maxFinishMs) maxFinishMs = f;
+  async function freezeBaseline() {
+    const res = await fetch(`/api/erp/projects/${projectId}/schedule/baselines`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name: `Baseline ${baselines.length + 1}` }),
+    });
+    if (res.ok) {
+      setMsg('Immutable baseline frozen');
+      await load();
     }
   }
-  const rawSpanDays = (maxFinishMs - minStartMs) / dayMs + 1;
-  const spanDays = rawSpanDays > 1 ? rawSpanDays : 1;
-  const todayMs = Date.parse(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date()));
-  const todayX =
-    items.length > 0 && todayMs >= minStartMs && todayMs <= maxFinishMs
-      ? 220 + ((todayMs - minStartMs) / (spanDays * dayMs)) * 560
-      : null;
-  const rawHeight = items.length * 32 + 36;
-  const ganttHeight = rawHeight > 80 ? rawHeight : 80;
 
-  const rows: Row[] = items.map((m) => {
-    return {
-      key: m.id,
-      cells: [
-        <span key="t">
-          <strong>{m.name}</strong>
-          <span className="sub">
-            {m.responsibleParty || 'Unassigned'}
-            {m.delayReason ? ` · ${m.delayReason}` : ''}
-          </span>
-        </span>,
-        m.trade || 'General',
-        <span key="pw" className="nowrap">
-          <DayDate iso={m.plannedStart} /> – <DayDate iso={m.plannedFinish} />
-        </span>,
-        m.actualStart ? (
-          <span key="aw" className="nowrap">
-            <DayDate iso={m.actualStart} />
-            {m.actualFinish ? (
-              <>
-                {' – '}
-                <DayDate iso={m.actualFinish} />
-              </>
-            ) : (
-              ' – ongoing'
-            )}
-          </span>
-        ) : (
-          <span key="aw" className="muted">
-            Not started
-          </span>
-        ),
-        <Pill key="st" tone={TONE[m.status] ?? 'idle'}>
-          {LABEL[m.status] ?? m.status}
-          {(m.daysLate ?? 0) > 0 ? ` (${m.daysLate}d late)` : ''}
-        </Pill>,
-      ],
-    };
-  });
+  async function recalculate() {
+    await fetch(`/api/erp/projects/${projectId}/schedule/recalculate`, { method: 'POST' });
+    setMsg('CPM & critical path recalculated');
+    await load();
+  }
+
+  async function assignEmployee(activityId: string, employeeId: string) {
+    await fetch(`/api/erp/projects/${projectId}/schedule/activities/${activityId}`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ primaryEmployeeId: employeeId || null }),
+    });
+    await load();
+  }
+
+  async function handleAddActivity(e: React.FormEvent) {
+    e.preventDefault();
+    const res = await fetch(`/api/erp/projects/${projectId}/schedule/activities`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ activityCode: code, name, plannedStart: start, plannedFinish: finish }),
+    });
+    if (res.ok) {
+      setCode('');
+      setName('');
+      await load();
+    }
+  }
+
+  const filtered =
+    view === 'milestones'
+      ? activities.filter((a) => a.isMilestone)
+      : view === 'critical'
+        ? activities.filter((a) => a.isCritical)
+        : activities;
+
+  const minTs = activities.length > 0 ? Math.min(...activities.map((a) => new Date(a.plannedStart).getTime())) : Date.now();
+  const maxTs =
+    activities.length > 0 ? Math.max(...activities.map((a) => new Date(a.forecastFinish || a.plannedFinish).getTime())) : Date.now() + 86400000;
+  const spanMs = Math.max(86400000, maxTs - minTs);
 
   return (
-    <>
-      <ProjectHead
-        projectId={projectId}
-        section="Build"
-        title="Project schedule"
-        help="Planned vs actual project timeline, trade schedule, and delay tracking."
-        primary={
-          <Link className="btn primary" href={`/projects/${projectId}/milestones`}>
-            <Icon name="plus" />
-            Manage milestones
-          </Link>
-        }
-      />
-
-      <StatRow>
-        <Stat label="Scheduled items" value={String(total)} />
-        <Stat label="Completed" value={`${completed} / ${total}`} />
-        <Stat label="In progress" value={String(inProgress)} />
-        <Stat label="Delayed" value={String(delayed)} />
-      </StatRow>
-
-      {items.length > 0 ? (
-        <Section title="Gantt timeline" sub={`${String(items.length)} milestones across schedule span`}>
-          <div className="tbl-wrap">
-            <svg
-              role="img"
-              aria-label="Project schedule Gantt chart"
-              viewBox={`0 0 800 ${String(ganttHeight)}`}
-              width="100%"
-              height={ganttHeight}
-            >
-              <line x1="220" y1="20" x2="780" y2="20" stroke="var(--line)" strokeWidth="1" />
-              <text x="220" y="14" fontSize="11" fill="var(--muted)">
-                {items[0]?.plannedStart ?? ''}
-              </text>
-              <text x="780" y="14" fontSize="11" textAnchor="end" fill="var(--muted)">
-                {items.reduce((acc, m) => (m.plannedFinish > acc ? m.plannedFinish : acc), items[0]?.plannedFinish ?? '')}
-              </text>
-              {todayX === null ? null : (
-                <line
-                  x1={todayX}
-                  y1="20"
-                  x2={todayX}
-                  y2={ganttHeight - 8}
-                  stroke="var(--warn)"
-                  strokeWidth="1.5"
-                  strokeDasharray="4 3"
-                />
-              )}
-              {items.map((m, idx) => {
-                const y = 32 + idx * 32;
-                const rawStart = (Date.parse(m.plannedStart) - minStartMs) / dayMs;
-                const startDays = rawStart > 0 ? rawStart : 0;
-                const rawDur = (Date.parse(m.plannedFinish) - Date.parse(m.plannedStart)) / dayMs + 1;
-                const durDays = rawDur > 1 ? rawDur : 1;
-                const x = 220 + (startDays / spanDays) * 560;
-                const rawW = (durDays / spanDays) * 560;
-                const w = rawW > 8 ? rawW : 8;
-                const fill =
-                  m.status === 'complete'
-                    ? 'var(--ok)'
-                    : m.status === 'delayed' || (m.daysLate ?? 0) > 0
-                      ? 'var(--bad)'
-                      : m.status === 'in_progress'
-                        ? 'var(--accent)'
-                        : 'var(--muted)';
-                return (
-                  <g key={m.id}>
-                    <text x="8" y={y + 13} fontSize="12" fill="var(--ink)">
-                      {m.name.length > 26 ? `${m.name.slice(0, 25)}…` : m.name}
-                    </text>
-                    <rect x="220" y={y + 3} width="560" height="12" rx="3" fill="var(--surface-2, var(--bg))" />
-                    <rect x={x} y={y + 3} width={w} height="12" rx="3" fill={fill} />
-                  </g>
-                );
-              })}
-            </svg>
-          </div>
-        </Section>
-      ) : null}
-
-      <Section
-        title="Master Project Timeline"
-        sub={`${total} scheduled tasks · ordered by planned start`}
-        bare
-        action={
-          <Link className="btn" href={`/projects/${projectId}/milestones`}>
-            Update progress
-          </Link>
-        }
-      >
-        {items.length === 0 ? (
-          <Empty
-            illustration="projects"
-            title="No schedule items yet"
-            action={
-              <Link className="btn primary" href={`/projects/${projectId}/milestones`}>
-                Add first milestone
-              </Link>
-            }
+    <div className="space-y-6 p-6">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-stone-200 pb-4">
+        <div>
+          <h1 className="text-2xl font-semibold text-stone-900">Project Schedule &amp; CPM</h1>
+          <p className="text-sm text-stone-600">
+            WBS, Critical Path Method, immutable baselines ({baselines.length}), employee accountability &amp; WPR exports.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {activities.length === 0 && (
+            <button onClick={applyTemplate} className="rounded bg-stone-900 px-3 py-1.5 text-xs font-medium text-white">
+              Apply 21-Activity Commercial Template
+            </button>
+          )}
+          <button onClick={recalculate} className="rounded border border-stone-300 px-3 py-1.5 text-xs font-medium">
+            Recalculate CPM
+          </button>
+          <button onClick={freezeBaseline} className="rounded border border-stone-300 px-3 py-1.5 text-xs font-medium">
+            Freeze Baseline
+          </button>
+          <a
+            href={`/api/erp/projects/${projectId}/reports/progress?type=wpr&audience=internal&format=csv`}
+            className="rounded border border-stone-300 px-3 py-1.5 text-xs font-medium"
           >
-            Add milestones with planned start and finish dates to build the project schedule.
-          </Empty>
-        ) : (
-          <ListTable columns={SCHEDULE_COLS} rows={rows} label="Project schedule" />
-        )}
-      </Section>
-    </>
+            Internal WPR CSV
+          </a>
+          <a
+            href={`/api/erp/projects/${projectId}/reports/progress?type=wpr&audience=client&format=csv`}
+            className="rounded border border-stone-300 px-3 py-1.5 text-xs font-medium"
+          >
+            Client WPR CSV
+          </a>
+        </div>
+      </div>
+
+      {msg && <div className="rounded bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800">{msg}</div>}
+
+      <div className="flex flex-wrap gap-2">
+        {(['gantt', 'table', 'kanban', 'milestones', 'critical', 'allocation'] as const).map((v) => (
+          <button
+            key={v}
+            onClick={() => setView(v)}
+            className={`rounded-md px-3 py-1.5 text-xs font-medium capitalize ${
+              view === v ? 'bg-stone-900 text-white' : 'bg-stone-100 text-stone-700'
+            }`}
+          >
+            {v === 'critical' ? 'Critical Path' : v}
+          </button>
+        ))}
+      </div>
+
+      {loading ? (
+        <div className="text-sm text-stone-500">Loading schedule...</div>
+      ) : view === 'kanban' ? (
+        <div className="grid gap-4 md:grid-cols-4">
+          {(['not_started', 'in_progress', 'delayed', 'completed'] as const).map((st) => (
+            <div key={st} className="rounded-lg border border-stone-200 bg-stone-50 p-3">
+              <div className="mb-2 text-xs font-semibold uppercase text-stone-600">{st.replace('_', ' ')}</div>
+              <div className="space-y-2">
+                {activities
+                  .filter((a) => a.status === st)
+                  .map((a) => (
+                    <div key={a.id} className="rounded border border-stone-200 bg-white p-2.5 text-xs">
+                      <div className="font-semibold">
+                        [{a.activityCode}] {a.name}
+                      </div>
+                      <div className="mt-1 text-stone-500">
+                        {a.primaryEmployeeName || 'Unassigned'} · {Math.round(a.actualProgressBp / 100)}%
+                      </div>
+                    </div>
+                  ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : view === 'gantt' ? (
+        <div className="space-y-2 rounded-lg border border-stone-200 bg-white p-4">
+          {activities.map((a) => {
+            const leftPct = Math.max(0, ((new Date(a.plannedStart).getTime() - minTs) / spanMs) * 100);
+            const widthPct = Math.max(3, ((new Date(a.plannedFinish).getTime() - new Date(a.plannedStart).getTime() + 86400000) / spanMs) * 100);
+            return (
+              <div key={a.id} className="grid grid-cols-12 items-center gap-2 border-b border-stone-100 py-1.5 text-xs">
+                <div className="col-span-4 truncate font-medium">
+                  <span className="font-mono text-stone-400">{a.activityCode}</span> {a.name}
+                  {a.isCritical && <span className="ml-1.5 rounded bg-rose-100 px-1 text-[10px] text-rose-800">CP</span>}
+                </div>
+                <div className="col-span-2 truncate text-stone-500">{a.primaryEmployeeName || 'Unassigned'}</div>
+                <div className="col-span-5 relative h-5 rounded bg-stone-100">
+                  <div
+                    style={{ left: `${leftPct}%`, width: `${Math.min(100 - leftPct, widthPct)}%` }}
+                    className={`absolute top-0.5 h-4 rounded ${a.isCritical ? 'bg-rose-600' : 'bg-stone-800'}`}
+                  >
+                    <div
+                      style={{ width: `${Math.round(a.actualProgressBp / 100)}%` }}
+                      className="h-full rounded bg-emerald-500/80"
+                    />
+                  </div>
+                </div>
+                <div className="col-span-1 text-right font-mono">{Math.round(a.actualProgressBp / 100)}%</div>
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="overflow-x-auto rounded-lg border border-stone-200 bg-white">
+          <table className="w-full text-left text-xs">
+            <thead className="bg-stone-50 uppercase text-stone-500">
+              <tr>
+                <th className="px-3 py-2">Code</th>
+                <th className="px-3 py-2">Activity</th>
+                <th className="px-3 py-2">Owner</th>
+                <th className="px-3 py-2">Planned</th>
+                <th className="px-3 py-2">Forecast</th>
+                <th className="px-3 py-2">Float</th>
+                <th className="px-3 py-2">Progress</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-stone-100">
+              {filtered.map((a) => (
+                <tr key={a.id}>
+                  <td className="px-3 py-2 font-mono">{a.activityCode}</td>
+                  <td className="px-3 py-2 font-medium">
+                    {a.name} {a.isCritical && <span className="text-rose-700">(Critical)</span>}
+                  </td>
+                  <td className="px-3 py-2">
+                    <select
+                      value={a.primaryEmployeeId ?? ''}
+                      onChange={(e) => assignEmployee(a.id, e.target.value)}
+                      className="rounded border border-stone-300 px-1.5 py-0.5 text-xs"
+                    >
+                      <option value="">Unassigned</option>
+                      {employees.map((emp) => (
+                        <option key={emp.id} value={emp.id}>
+                          {emp.fullName}
+                        </option>
+                      ))}
+                    </select>
+                  </td>
+                  <td className="px-3 py-2">
+                    {a.plannedStart} → {a.plannedFinish}
+                  </td>
+                  <td className="px-3 py-2">{a.forecastFinish}</td>
+                  <td className="px-3 py-2">{a.totalFloatDays}d</td>
+                  <td className="px-3 py-2">{Math.round(a.actualProgressBp / 100)}%</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <form onSubmit={handleAddActivity} className="flex flex-wrap gap-2 rounded-lg border border-stone-200 bg-white p-3">
+        <input required placeholder="Code (e.g. INT-22)" value={code} onChange={(e) => setCode(e.target.value)} className="rounded border border-stone-300 px-2.5 py-1 text-xs" />
+        <input required placeholder="Activity Name" value={name} onChange={(e) => setName(e.target.value)} className="flex-1 rounded border border-stone-300 px-2.5 py-1 text-xs" />
+        <input type="date" value={start} onChange={(e) => setStart(e.target.value)} className="rounded border border-stone-300 px-2.5 py-1 text-xs" />
+        <input type="date" value={finish} onChange={(e) => setFinish(e.target.value)} className="rounded border border-stone-300 px-2.5 py-1 text-xs" />
+        <button type="submit" className="rounded bg-stone-900 px-3 py-1 text-xs font-medium text-white">
+          Add Activity
+        </button>
+      </form>
+    </div>
   );
 }

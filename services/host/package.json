@@ -15,6 +15,7 @@
   "dependencies": {
     "@cog/contracts": "workspace:*",
     "@cog/finance": "workspace:*",
+    "@cog/hrms": "workspace:*",
     "@cog/identity": "workspace:*",
     "@cog/procurement": "workspace:*",
     "@cog/projects": "workspace:*",

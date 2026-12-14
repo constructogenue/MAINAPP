@@ -444,3 +444,17 @@ export { assertBillableOnProject, billablesOfProject } from './application/billa
 
 export { clientRoutes } from './api/clients.js';
 export { resolveOrCreateClientId } from './application/clients.js';
+export { scheduleRoutes } from './api/schedule.js';
+export {
+  COMMERCIAL_INTERIOR_TEMPLATE,
+  listWbsNodes,
+  createWbsNode,
+  applyScheduleTemplate,
+  listScheduleActivities,
+  createScheduleActivity,
+  freezeScheduleBaseline,
+  recalculateProjectSchedule,
+} from './application/schedule.js';
+export { addWorkingDays, workingDaysBetween, computeCpm } from './domain/cpm.js';
+export { commandCentreRoutes } from './api/command-centre.js';
+export { getCommandCentreOverview, generateProjectReport } from './application/command-centre.js';

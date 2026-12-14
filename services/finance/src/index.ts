@@ -243,3 +243,7 @@ export {
   recordProjectInflow,
   type ProjectInflowRecord,
 } from './application/project-inflows.js';
+
+export { ocrBillRoutes } from './api/ocr-bills.js';
+export { listOcrQueue, recordOcrExtraction, reviewOcrExtraction } from './application/ocr-bills.js';
+export { isValidGstin, validateInvoiceArithmetic, evaluatePoGrnMatch } from './domain/invoice-match.js';

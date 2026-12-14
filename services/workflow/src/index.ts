@@ -140,3 +140,13 @@ export { approvalSteps, type ApprovalStep, type ApprovedDecision, type StepStage
 
 export { projectOfWorkflowRecord, WORKFLOW_RECORD_KINDS, type WorkflowRecordKind } from './application/project-of.js';
 export { taskAssignment } from './application/tasks.js';
+export { escalationRoutes } from './api/escalations.js';
+export {
+  listEscalationRules,
+  upsertEscalationRule,
+  dispatchNotification,
+  runEscalationSweep,
+  listReportDistributions,
+  upsertReportDistribution,
+  listNotifications as listEscalationDeliveries,
+} from './application/escalations.js';

@@ -67,3 +67,13 @@ export { siteToday, headCountByDay, type Site, type SiteToday } from './applicat
 
 export { projectOfSiteopsRecord, SITEOPS_RECORD_KINDS, type SiteopsRecordKind } from './application/project-of.js';
 export { toImprestResponse } from './api/routes.js';
+export { dprSyncRoutes } from './api/dpr-sync.js';
+export {
+  getMyTasks,
+  getDprSheetForDate,
+  listDprSubmissions,
+  upsertDprSubmission,
+  reviewDprSubmission,
+  listRecoveryPlans,
+  submitRecoveryPlan,
+} from './application/dpr-sync.js';

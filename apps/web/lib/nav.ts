@@ -97,7 +97,7 @@ export const NAV_FIRM: readonly NavNode[] = [
     link('/crm', 'Leads'),
     // the rate library (/estimation) is not drawn under Sales: it stays reachable by its address (CF-TST-01, N-15)
   ]),
-  section('projects', 'Projects', 'projects', [link('/projects', 'All projects'), link('/boq', 'BOQ'), link('/clients', 'Clients'), link('/documents', 'Documents')]),
+  section('projects', 'Projects', 'projects', [link('/projects', 'All projects'), link('/command-centre', 'Command Centre'), link('/boq', 'BOQ'), link('/clients', 'Clients'), link('/documents', 'Documents'), link('/hrms', 'HRMS & Workforce')]),
   // what the firm buys and holds, under one head in both menus: the project's Procurement holds the same pages (CF-TST-05)
   section('procurement', 'Procurement', 'cart', [
     link('/purchase-orders', 'Purchase Orders', { count: 'unchecked', say: 'received and not checked' }),
@@ -106,12 +106,15 @@ export const NAV_FIRM: readonly NavNode[] = [
     link('/vendors/rate-contracts', 'Agreed rates', { count: 'expiring', say: 'ending within 30 days' }),
   ]),
   section('site', 'Site', 'site', [
+    link('/my-tasks', 'My Tasks'),
+    link('/dpr', 'Schedule DPR'),
     link('/site-reports', 'Daily reports', { count: 'noReport', say: 'sites that have never filed a report', sayOne: 'site that has never filed a report' }),
     link('/site-controls', 'Measurements & imprest'),
   ]),
   section('money', 'Money', 'rupee', [
     link('/money/client-billing', 'Client billing'),
     link('/money/bills', 'Bills', { count: 'overdue', say: 'past their due date' }),
+    link('/money/bills/ocr', 'Invoice OCR'),
     link('/money/payments', 'Payments'),
     link('/money/tds', 'Tax deducted'),
   ]),

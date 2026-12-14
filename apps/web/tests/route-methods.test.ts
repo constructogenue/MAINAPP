@@ -21,6 +21,7 @@ const HANDLERS: Readonly<Record<string, readonly string[]>> = {
     '(shell)/purchase-orders/[id]/document/route.ts',
     'api/ai/parse-invoice/route.ts',
     'api/boq-items/route.ts',
+    'api/erp/[...path]/route.ts',
     'api/search/route.ts',
     'favicon.ico/route.ts',
   ],
@@ -62,7 +63,11 @@ describe('the route handlers of every app', () => {
         const rel = relative(APPS, file).split(sep).join('/');
         // a re-export hides what it brings: each method is written in the route file, where this can read it
         expect(source, rel).not.toMatch(/export\s*\*/);
-        const expected = rel.endsWith('api/ai/parse-invoice/route.ts') ? ['POST'] : ['GET'];
+        const expected = rel.endsWith('api/ai/parse-invoice/route.ts')
+          ? ['POST']
+          : rel.endsWith('api/erp/[...path]/route.ts')
+            ? ['GET', 'POST', 'PUT', 'PATCH', 'DELETE']
+            : ['GET'];
         expect(methodsOf(source), rel).toEqual(expected);
       }
     });

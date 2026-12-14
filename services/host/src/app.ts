@@ -25,11 +25,15 @@ import {
   listTradePackages,
   refuseIfReadOnly,
   boqLineQuantities,
+  scheduleRoutes,
+  recalculateProjectSchedule,
+  commandCentreRoutes,
 } from '@cog/projects';
+import { hrmsRoutes } from '@cog/hrms';
 import { identityRoutes } from '@cog/identity';
-import { siteopsRoutes } from '@cog/siteops';
+import { siteopsRoutes, dprSyncRoutes } from '@cog/siteops';
 import { moduleEnabled, tenancyRoutes, type OptionalModuleKey } from '@cog/tenancy';
-import { workflowRoutes } from '@cog/workflow';
+import { workflowRoutes, escalationRoutes } from '@cog/workflow';
 import { allocateNumber, createVendor, orderedOnBoqLines, purchaseOrderRoutes } from '@cog/procurement';
 import { connectorRoutes, type ConnectorAuthenticator, type VoucherQueue } from '@cog/finance';
 import { approvalRoutes } from './api/approvals.js';
@@ -44,7 +48,7 @@ import { tradePackageRoutes } from './api/trade-packages.js';
 import { companyRoutes } from './api/company.js';
 import { connectorKeyRoutes } from './api/connector-keys.js';
 import { inviteRoleCeiling, peopleRoutes } from './api/people.js';
-import { financeRoutes } from '@cog/finance';
+import { financeRoutes, ocrBillRoutes } from '@cog/finance';
 import { moneyRoutes } from './api/money.js';
 import { shellRoutes } from './api/shell.js';
 import { vendorDeclarationRoutes } from './api/vendor-declarations.js';
@@ -575,6 +579,8 @@ export function createApp(options: AppOptions): Hono {
       allocateNumber: async (tx, ctx, kind) => (await allocateNumber(tx, ctx, kind)).number,
     }),
   );
+  internal.route('/projects', scheduleRoutes());
+  internal.route('/projects', commandCentreRoutes());
   internal.route(
     '/clients',
     clientRoutes({
@@ -593,12 +599,14 @@ export function createApp(options: AppOptions): Hono {
     '/workflow',
     workflowRoutes({ storage: options.storage ?? objectStoreFromEnv({}), projectOpen: refuseIfReadOnly, recordLabels, peopleNamed, isRecord: isVaultRecord }),
   );
+  internal.route('/workflow', escalationRoutes());
   // An order's PDF: procurement's order, tenancy's words, the worker's render
   // and queue (later-list item 13).
   internal.route('/', purchaseOrderDocumentRoutes({ queue: options.renders, storage: options.storage ?? objectStoreFromEnv({}), logger }));
   internal.route('/', taxInvoiceDocumentRoutes({ queue: options.renders, storage: options.storage ?? objectStoreFromEnv({}) }));
   internal.use('/siteops/imprest', askWhenSent('site_imprest', async (c) => ((await c.res.clone().json()) as { id: string }).id));
   internal.route('/siteops', siteopsRoutes({ projectOpen: refuseIfReadOnly }));
+  internal.route('/siteops', dprSyncRoutes({ onScheduleSync: (tx, pid) => recalculateProjectSchedule(tx as never, pid) }));
   // a list taken away as a file, on the trail (RPT-E-3)
   internal.route('/', exportRoutes());
   if (options.rateLimit !== undefined) {
@@ -611,6 +619,8 @@ export function createApp(options: AppOptions): Hono {
   internal.route('/identity', identityRoutes(options.portalOrigins === undefined ? {} : { portalOrigins: options.portalOrigins }));
   internal.route('/tenancy', tenancyRoutes());
   internal.route('/finance', financeRoutes());
+  internal.route('/finance', ocrBillRoutes());
+  internal.route('/hrms', hrmsRoutes());
   // Composition: the approval engine is workflow's, the aggregate is
   // procurement's, and only the host may import both (M1/D5).
   internal.route('/', approvalRoutes());

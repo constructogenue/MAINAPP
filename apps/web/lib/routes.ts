@@ -177,6 +177,11 @@ export const ROUTES: readonly RouteEntry[] = [
 
   R('/preferences', 'Your preferences', 'Preferences', 'neither', null, null),
   R('/vendor-onboarding/[token]', 'Vendor Onboarding', 'Procurement', 'neither', 'vendors', null, { via: '/vendors' }),
+  R('/command-centre', 'Command Centre', 'Projects', 'firm', 'projects', null),
+  R('/my-tasks', 'My Tasks', 'Site', 'firm', 'operations', null),
+  R('/dpr', 'Schedule DPR', 'Site', 'firm', 'operations', null),
+  R('/hrms', 'HRMS & Workforce', 'Projects', 'firm', 'projects', null),
+  R('/money/bills/ocr', 'Invoice OCR', 'Money', 'firm', 'payments', null),
 
 ];
 
