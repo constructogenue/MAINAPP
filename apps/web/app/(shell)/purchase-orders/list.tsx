@@ -589,10 +589,35 @@ export async function OrdersList({
           {me.data.modules.includes('payments') ? <><Link href="/money/bills">Bills</Link><Link href="/money/payments">Payments</Link></> : null}
         </nav>
       ) : null}
-      <StatRow n={3}>
-        <Stat label={anyFilter ? "Matching orders" : "Orders"} value={orders.data.count} />
+      <StatRow n={4}>
+        <Stat label={anyFilter ? "Matching orders" : "Total Orders"} value={orders.data.count} />
         <Stat label="Waiting for approval" value={waiting ?? 'Unavailable'} note={project ? 'Project total' : 'Across projects'} />
-        <Stat label="Approved orders" note="On this page" value={orders.data.items.filter((o) => o.state === 'approved').length} />
+        <Stat
+          label="PO Value (Page)"
+          value={
+            <Money
+              wire={orders.data.items
+                .reduce((acc, o) => acc + BigInt(o.gross), 0n)
+                .toString()}
+            />
+          }
+          note="Gross incl. GST"
+        />
+        <Stat
+          label="Balance Payable (Page)"
+          value={
+            <Money
+              wire={orders.data.items
+                .reduce((acc, o) => {
+                  const g = BigInt(o.gross);
+                  const p = BigInt(o.paid ?? '0');
+                  return acc + (g > p ? g - p : 0n);
+                }, 0n)
+                .toString()}
+            />
+          }
+          note="Unpaid commitment"
+        />
       </StatRow>
       <nav className="tabs" aria-label="Order status">
         <Link href={hrefFor({ state: undefined })} aria-current={stateFilter === '' ? 'page' : undefined}>

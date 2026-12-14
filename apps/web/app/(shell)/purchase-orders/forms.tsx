@@ -2,7 +2,7 @@
 
 import type { ReactNode } from 'react';
 import { useActionState, useEffect, useRef, useState } from 'react';
-import { formatIndianRupees, formatQuantity, formatRupeesOrEmpty } from '@cog/money';
+import { formatIndianRupees, formatQuantity, formatRupeesOrEmpty, parsePercentToBasisPoints, parseQuantityToParts, parseRupeesToWire } from '@cog/money';
 import { Choice, Drawer, Field, Form, IdempotencyKeyField, RefusalLink, submitKeeping, useResetAfterSaving, type ActionState } from '@cog/design-system';
 import { PRICED_IDLE } from '@cog/design-system';
 import { createOrder, editOrderLines, priceOrder, renameOrder } from './actions';
@@ -134,6 +134,38 @@ export function NewOrderForm({
     });
   };
 
+  const updateLine = (key: number, patch: Partial<OrderLineDraft>) => {
+    setLines((prev) => prev.map((item) => (item.key === key ? { ...item, ...patch } : item)));
+  };
+
+  // Zoho-style live preview using BigInt integer paise & micros (no float arithmetic on money)
+  const liveTotals = (() => {
+    let taxablePaise = 0n;
+    let gstPaise = 0n;
+    const rowAmounts: string[] = [];
+    for (const l of lines) {
+      try {
+        const ratePaise = BigInt(parseRupeesToWire(l.unitRate || '0', 'Rate'));
+        const { quantityWhole, quantityMillionths } = parseQuantityToParts(l.quantity || '0', 'Qty');
+        const qtyMicros = BigInt(quantityWhole) * 1_000_000n + BigInt(quantityMillionths);
+        const lineTaxable = (qtyMicros * ratePaise + 500_000n) / 1_000_000n;
+        const gstBp = BigInt(parsePercentToBasisPoints(l.gstPct || '0', 'GST'));
+        const lineGst = (lineTaxable * gstBp + 5_000n) / 10_000n;
+        taxablePaise += lineTaxable;
+        gstPaise += lineGst;
+        rowAmounts.push(formatIndianRupees(lineTaxable.toString()));
+      } catch {
+        rowAmounts.push('₹0.00');
+      }
+    }
+    return {
+      rowAmounts,
+      taxable: taxablePaise.toString(),
+      gst: gstPaise.toString(),
+      gross: (taxablePaise + gstPaise).toString(),
+    };
+  })();
+
   // the totals of whichever the person pressed last: "Price it" after a create replaces the created order's (CF-PO-06)
   const totals = pressed === 'price' ? (priced.totals ?? created.totals) : (created.totals ?? priced.totals);
 
@@ -249,6 +281,7 @@ export function NewOrderForm({
               <th>Unit</th>
               <th className="num">Unit rate</th>
               <th className="num">GST %</th>
+              <th className="num">Amount</th>
               <th>Trade</th>
               <th></th>
             </tr>
@@ -257,26 +290,48 @@ export function NewOrderForm({
             {lines.map((line, index) => (
               <tr key={line.key}>
                 <td data-label="Description">
-                  <input name="lineDescription" defaultValue={line.description} aria-label={`Line ${index + 1} description`} />
+                  <input
+                    name="lineDescription"
+                    value={line.description}
+                    onChange={(e) => updateLine(line.key, { description: e.target.value })}
+                    aria-label={`Line ${index + 1} description`}
+                  />
                 </td>
                 <td data-label="HSN/SAC">
-                  <input name="lineHsnSac" defaultValue={line.hsnSac} size={8} aria-label={`Line ${index + 1} HSN or SAC`} />
+                  <input
+                    name="lineHsnSac"
+                    value={line.hsnSac}
+                    onChange={(e) => updateLine(line.key, { hsnSac: e.target.value })}
+                    size={8}
+                    aria-label={`Line ${index + 1} HSN or SAC`}
+                  />
                 </td>
                 <td data-label="Quantity">
                   <input
                     name="lineQuantity"
                     size={8}
-                    defaultValue={line.quantity}
+                    value={line.quantity}
+                    onChange={(e) => updateLine(line.key, { quantity: e.target.value })}
                     aria-label={`Line ${index + 1} quantity`}
                   />
                 </td>
                 <td data-label="Unit">
-                  <input name="lineUnit" defaultValue={line.unit} size={5} maxLength={24} placeholder="nos" aria-label={`Line ${index + 1} unit of measure`} />
+                  <input
+                    name="lineUnit"
+                    value={line.unit}
+                    onChange={(e) => updateLine(line.key, { unit: e.target.value })}
+                    size={5}
+                    maxLength={24}
+                    placeholder="nos"
+                    aria-label={`Line ${index + 1} unit of measure`}
+                  />
                 </td>
                 <td data-label="Unit rate">
                   <input
-                    name="lineUnitRate" required
-                    defaultValue={line.unitRate}
+                    name="lineUnitRate"
+                    required
+                    value={line.unitRate}
+                    onChange={(e) => updateLine(line.key, { unitRate: e.target.value })}
                     size={10}
                     placeholder="0.00"
                     aria-label={`Line ${index + 1} unit rate`}
@@ -287,10 +342,14 @@ export function NewOrderForm({
                     name="lineGstPct"
                     size={6}
                     list="po-gst-rates"
-                    defaultValue={line.gstPct}
+                    value={line.gstPct}
+                    onChange={(e) => updateLine(line.key, { gstPct: e.target.value })}
                     placeholder="0"
                     aria-label={`Line ${index + 1} GST rate`}
                   />
+                </td>
+                <td data-label="Amount" className="num nowrap">
+                  {liveTotals.rowAmounts[index] ?? '₹0.00'}
                 </td>
                 <td data-label="Trade">
                   <input
@@ -351,26 +410,32 @@ export function NewOrderForm({
         ) : null}
       </div>
 
-      {totals === null ? null : (
-        <div className="panel">
+      <div className="row">
+        <div className="field" style={{ flex: 1 }}>
+          <label htmlFor="po-terms-notes">Notes &amp; Terms</label>
+          <textarea
+            id="po-terms-notes"
+            name="termsNotes"
+            rows={3}
+            placeholder="Delivery instructions, warranty terms, or vendor remarks..."
+          />
+        </div>
+        <div className="panel" style={{ minWidth: '300px' }}>
           <header>
-            <h2>Order Summary (Zoho-style Totals)</h2>
+            <h2>{totals === null ? 'Live Order Summary' : 'Verified Order Summary'}</h2>
           </header>
           <div className="card-b">
             <dl className="kv">
               <dt>Taxable Subtotal</dt>
-              <dd className="num">{formatIndianRupees(totals.taxable)}</dd>
+              <dd className="num">{formatIndianRupees((totals ?? liveTotals).taxable)}</dd>
               <dt>Total GST</dt>
-              <dd className="num">{formatIndianRupees(totals.gst)}</dd>
+              <dd className="num">{formatIndianRupees((totals ?? liveTotals).gst)}</dd>
               <dt><strong>Grand Total</strong></dt>
-              <dd className="num"><strong>{formatIndianRupees(totals.gross)}</strong></dd>
+              <dd className="num"><strong>{formatIndianRupees((totals ?? liveTotals).gross)}</strong></dd>
             </dl>
-            <p className="muted u-mb0">
-              Grand Total is Taxable Subtotal plus GST. TDS is deducted at payment time, not subtracted from the PO value.
-            </p>
           </div>
         </div>
-      )}
+      </div>
 
       {priced.error === null && created.error === null ? null : (
         <div className="notice refused" role="alert">
