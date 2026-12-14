@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
+import { useRouter } from 'next/navigation';
 import { formatRupeesOrEmpty } from '@cog/money';
 import { MoneyField, Notes, ActionButton, MoneyExact, Drawer, Field, Form, Pill } from '@cog/design-system';
 import {
@@ -137,5 +138,171 @@ export function PostRequestButton({ requestId, posted }: { requestId: string; po
       pendingLabel="Posting…"
       className="btn sm"
     />
+  );
+}
+
+export interface EditVendorOption {
+  readonly id: string;
+  readonly name: string;
+}
+
+export interface EditPoOption {
+  readonly id: string;
+  readonly number: string;
+  readonly gross: string;
+  readonly projectId: string | null;
+  readonly projectName: string;
+  readonly vendorId: string;
+}
+
+export function EditRemitRequestDrawer({
+  request,
+  vendors,
+  orders,
+}: {
+  request: import('@cog/contracts').PaymentRequestRecord;
+  vendors: readonly EditVendorOption[];
+  orders: readonly EditPoOption[];
+}): ReactNode {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [vendorId, setVendorId] = useState(request.vendorId);
+  const [purchaseOrderId, setPurchaseOrderId] = useState(request.purchaseOrderId ?? '');
+  const [paymentMode, setPaymentMode] = useState(request.paymentMode || 'NEFT');
+  const [utrReference, setUtrReference] = useState(request.utrReference || '');
+  const [paidOn, setPaidOn] = useState(request.paidOn ? request.paidOn.slice(0, 10) : '');
+  const [remarks, setRemarks] = useState(request.remarks || '');
+  const [saving, setSaving] = useState(false);
+  const [msg, setMsg] = useState('');
+
+  async function handleSave(e: React.FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    setMsg('');
+    try {
+      const v = vendors.find((x) => x.id === vendorId);
+      const po = orders.find((x) => x.id === purchaseOrderId);
+      const res = await fetch(`/api/erp/money/payment-requests/${request.id}`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          vendorId,
+          vendorName: v?.name ?? request.vendorName,
+          purchaseOrderId: purchaseOrderId || null,
+          poNumber: po ? po.number : '',
+          poValue: po ? po.gross : '0',
+          projectId: po ? po.projectId : null,
+          projectName: po ? po.projectName : 'General',
+          paymentMode,
+          utrReference,
+          paidOn: paidOn || null,
+          remarks,
+        }),
+      });
+      if (res.ok) {
+        setOpen(false);
+        router.refresh();
+      } else {
+        setMsg('Could not update payment.');
+      }
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <>
+      <button type="button" className="btn sm" onClick={() => setOpen(true)}>
+        Edit
+      </button>
+      <Drawer title={`Edit ${request.requestNo}`} sub="Change vendor, PO, UTR, mode or remittance date" open={open} onClose={() => setOpen(false)}>
+        <form onSubmit={handleSave} className="erp-form">
+          {msg ? <div className="erp-notice erp-notice-error">{msg}</div> : null}
+          <div>
+            <label className="erp-kpi-label" htmlFor={`ed-v-${request.id}`}>Vendor</label>
+            <select
+              id={`ed-v-${request.id}`}
+              className="erp-select"
+              value={vendorId}
+              onChange={(e) => setVendorId(e.target.value)}
+            >
+              {vendors.map((v) => (
+                <option key={v.id} value={v.id}>{v.name}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="erp-kpi-label" htmlFor={`ed-po-${request.id}`}>Purchase Order</label>
+            <select
+              id={`ed-po-${request.id}`}
+              className="erp-select"
+              value={purchaseOrderId}
+              onChange={(e) => {
+                const nextPoId = e.target.value;
+                setPurchaseOrderId(nextPoId);
+                const matched = orders.find((o) => o.id === nextPoId);
+                if (matched?.vendorId) setVendorId(matched.vendorId);
+              }}
+            >
+              <option value="">No PO (General)</option>
+              {orders.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.number} — {o.projectName || 'General'}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="erp-kpi-label" htmlFor={`ed-mode-${request.id}`}>Payment Mode</label>
+            <select
+              id={`ed-mode-${request.id}`}
+              className="erp-select"
+              value={paymentMode}
+              onChange={(e) => setPaymentMode(e.target.value)}
+            >
+              <option value="NEFT">NEFT</option>
+              <option value="RTGS">RTGS</option>
+              <option value="IMPS">IMPS</option>
+              <option value="UPI">UPI</option>
+              <option value="Cheque">Cheque</option>
+              <option value="Cash">Cash</option>
+            </select>
+          </div>
+          <div>
+            <label className="erp-kpi-label" htmlFor={`ed-utr-${request.id}`}>UTR / Bank Reference</label>
+            <input
+              id={`ed-utr-${request.id}`}
+              className="erp-input"
+              value={utrReference}
+              onChange={(e) => setUtrReference(e.target.value)}
+              placeholder="e.g. HDFCN2612345678"
+            />
+          </div>
+          <div>
+            <label className="erp-kpi-label" htmlFor={`ed-date-${request.id}`}>Remittance Date</label>
+            <input
+              id={`ed-date-${request.id}`}
+              type="date"
+              className="erp-input"
+              value={paidOn}
+              onChange={(e) => setPaidOn(e.target.value)}
+            />
+          </div>
+          <div>
+            <label className="erp-kpi-label" htmlFor={`ed-rem-${request.id}`}>Remarks</label>
+            <textarea
+              id={`ed-rem-${request.id}`}
+              rows={2}
+              className="erp-input"
+              value={remarks}
+              onChange={(e) => setRemarks(e.target.value)}
+            />
+          </div>
+          <button type="submit" disabled={saving} className="erp-btn erp-btn-primary">
+            {saving ? 'Saving...' : 'Save Changes'}
+          </button>
+        </form>
+      </Drawer>
+    </>
   );
 }

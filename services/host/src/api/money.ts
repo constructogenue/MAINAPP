@@ -634,6 +634,64 @@ export function moneyRoutes(options: { readonly draftStatutoryOutputs: boolean }
     return c.json(updated);
   });
 
+  app.patch('/money/payment-requests/:requestId', async (c) => {
+    const requestIdParam = c.req.param('requestId');
+    if (!z.uuid().safeParse(requestIdParam).success) return refuse(c, 'NOT_FOUND', 'Payment request not found.');
+    const body = z
+      .object({
+        vendorId: z.string().uuid().optional(),
+        vendorName: z.string().min(1).max(200).optional(),
+        purchaseOrderId: z.string().uuid().nullable().optional(),
+        poNumber: z.string().max(80).optional(),
+        poValue: z.string().regex(/^\d+$/).optional(),
+        projectId: z.string().uuid().nullable().optional(),
+        projectName: z.string().max(200).optional(),
+        paymentMode: z.string().max(40).optional(),
+        utrReference: z.string().max(120).optional(),
+        paidOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+        remarks: z.string().max(500).optional(),
+      })
+      .parse(await c.req.json());
+
+    const rows = await txOf(c).query(
+      `UPDATE finance.payment_requests
+          SET vendor_id = COALESCE($2::uuid, vendor_id),
+              vendor_name = COALESCE($3, vendor_name),
+              purchase_order_id = CASE WHEN $4::boolean THEN $5::uuid ELSE purchase_order_id END,
+              po_number = COALESCE($6, po_number),
+              po_value = COALESCE($7::bigint, po_value),
+              project_id = CASE WHEN $8::boolean THEN $9::uuid ELSE project_id END,
+              project_name = COALESCE($10, project_name),
+              payment_mode = COALESCE($11, payment_mode),
+              utr_reference = COALESCE($12, utr_reference),
+              paid_on = CASE WHEN $13::boolean THEN $14::date ELSE paid_on END,
+              remarks = COALESCE($15, remarks),
+              updated_at = now()
+        WHERE id = $1
+        RETURNING id, request_no AS "requestNo", vendor_id AS "vendorId", vendor_name AS "vendorName",
+                  purchase_order_id AS "purchaseOrderId", po_number AS "poNumber", stage`,
+      [
+        requestIdParam,
+        body.vendorId ?? null,
+        body.vendorName ?? null,
+        body.purchaseOrderId !== undefined,
+        body.purchaseOrderId ?? null,
+        body.poNumber ?? null,
+        body.poValue ?? null,
+        body.projectId !== undefined,
+        body.projectId ?? null,
+        body.projectName ?? null,
+        body.paymentMode ?? null,
+        body.utrReference ?? null,
+        body.paidOn !== undefined,
+        body.paidOn ?? null,
+        body.remarks ?? null,
+      ],
+    );
+    if (rows.length === 0) return refuse(c, 'NOT_FOUND', 'Payment request not found.');
+    return c.json(rows[0]);
+  });
+
   app.get('/money/projects/:projectId/inflows', async (c) => {
     const projectId = c.req.param('projectId');
     if (!z.uuid().safeParse(projectId).success) return refuse(c, 'NOT_FOUND', 'Project not found.');

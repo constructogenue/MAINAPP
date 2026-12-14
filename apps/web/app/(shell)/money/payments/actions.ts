@@ -100,6 +100,40 @@ export async function decidePaymentRequestAction(
   );
 }
 
+export async function batchApprovePaymentRequestsAction(
+  items: ReadonlyArray<{ id: string; stage: string; requestedAmount: string; tdsAmount: string }>,
+): Promise<{ approved: number; failed: number; message: string }> {
+  const client = await apiAsCaller();
+  let approved = 0;
+  let failedCount = 0;
+  let lastError = '';
+  for (const item of items) {
+    if (item.stage !== 'procurement' && item.stage !== 'finance' && item.stage !== 'director') continue;
+    const res = await load(client, API_ROUTES.decidePaymentRequest, {
+      params: { requestId: item.id },
+      body: {
+        decision: 'approve',
+        expectedStage: item.stage,
+        reason: '',
+        approvedAmount: item.requestedAmount,
+        tdsAmount: item.tdsAmount,
+      },
+    });
+    if (res.kind === 'ok') approved++;
+    else {
+      failedCount++;
+      lastError = res.kind === 'refused' ? res.error.message : 'API unreachable';
+    }
+  }
+  revalidatePath('/money/payments');
+  revalidatePath('/reports');
+  const message =
+    failedCount > 0
+      ? `Approved ${approved} of ${items.length} requests. ${failedCount} failed${lastError ? `: ${lastError}` : ''}.`
+      : `Approved ${approved} payment request${approved === 1 ? '' : 's'}.`;
+  return { approved, failed: failedCount, message };
+}
+
 export async function remitPaymentRequestAction(
   requestId: string,
   _previous: ActionState,

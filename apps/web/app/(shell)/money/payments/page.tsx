@@ -16,7 +16,7 @@ import { pageLinks, pageState } from '../../../../lib/paging';
 import { chooseColumns } from '../../../actions/preferences';
 import { ViewsMenu } from '../../../_components/views-menu';
 import { NewPaymentRequestDrawer } from './request-drawer';
-import { RequestDecisionButtons } from './remit-button';
+import { PaymentRequestsTable } from './payment-requests-section';
 
 export const metadata = { title: 'Payments · Money' };
 export const dynamic = 'force-dynamic';
@@ -306,87 +306,24 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
             Raise a new payment request above to enter the Treasury approval pipeline.
           </Empty>
         ) : (
-          <div className="tbl-wrap">
-            <table className="tbl" data-stack="fields">
-              <thead>
-                <tr>
-                  <th>ID</th>
-                  <th>Vendor / Project</th>
-                  <th>Mode</th>
-                  <th className="num">P.O Value</th>
-                  <th className="num">Paid</th>
-                  <th className="num">Requested / TDS</th>
-                  <th className="num">Net payable</th>
-                  <th className="num">Current PO balance</th>
-                  <th>Status</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredPrs.map((req) => {
-                  const linkedPo = req.purchaseOrderId ? orderById.get(req.purchaseOrderId) : undefined;
-                  const linkedRollup = req.projectId ? rollupById.get(req.projectId) : undefined;
-                  return (
-                  <tr key={req.id}>
-                    <td data-label="Request">
-                      <strong>{req.requestNo}</strong>
-                      <div className="sub"><DayDate iso={req.createdAt} /></div>
-                    </td>
-                    <td data-label="Vendor / Project">
-                      <strong>{req.vendorName}</strong>
-                      <div className="sub">
-                        {req.projectName || 'General'}
-                        {req.poNumber ? ` · ${req.poNumber}` : ''}
-                      </div>
-                    </td>
-                    <td data-label="Mode"><Pill tone="idle">{req.paymentMode}</Pill></td>
-                    <td data-label="PO value" className="num"><MoneyExact wire={req.poValue} /></td>
-                    <td data-label="Paid" className="num">{!req.purchaseOrderId ? 'No PO' : linkedPo ? <MoneyExact wire={linkedPo.paid ?? '0'} /> : 'Unavailable'}</td>
-                    <td data-label="Requested / TDS" className="num">
-                      <MoneyExact wire={req.requestedAmount} />
-                      <div className="muted">TDS <MoneyExact wire={req.tdsAmount} /></div>
-                    </td>
-                    <td data-label="Net payable" className="num"><strong><MoneyExact wire={req.netAmount} /></strong></td>
-                    <td data-label="Current PO balance" className="num">{!req.purchaseOrderId ? 'No PO' : linkedPo ? <MoneyExact wire={linkedPo.balance ?? req.poValue} /> : 'Unavailable'}</td>
-                    <td data-label="Stage">
-                      <Pill
-                        tone={
-                          req.stage === 'remitted' || req.stage === 'approved'
-                            ? 'ok'
-                            : req.stage === 'rejected'
-                              ? 'bad'
-                              : 'waiting'
-                        }
-                      >
-                        {req.stage}
-                      </Pill>
-                    </td>
-                    <td data-label="Action">
-                      {req.stage === 'rejected' || req.stage === 'procurement' || req.stage === 'finance' || req.stage === 'director' ? (
-                        <RequestDecisionButtons
-                          request={req}
-                          poPaid={linkedPo?.paid ?? null}
-                          poBalance={linkedPo?.balance ?? null}
-                          projectInflow={linkedRollup?.inflow ?? null}
-                          projectOutflow={linkedRollup?.outflow ?? null}
-                          projectCollectionPct={linkedRollup?.collectionPct ?? null}
-                        />
-                      ) : req.stage === 'approved' ? (
-                        <Link className="btn sm" href="/reports">
-                          Remit in Reports
-                        </Link>
-                      ) : req.stage === 'remitted' ? (
-                        <span className="muted">UTR: {req.utrReference}</span>
-                      ) : (
-                        <span className="muted">—</span>
-                      )}
-                    </td>
-                  </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          <PaymentRequestsTable
+            rows={filteredPrs.map((req) => {
+              const linkedPo = req.purchaseOrderId ? orderById.get(req.purchaseOrderId) : undefined;
+              const linkedRollup = req.projectId ? rollupById.get(req.projectId) : undefined;
+              return {
+                request: req,
+                poPaid: linkedPo?.paid ?? null,
+                poBalance: linkedPo ? (linkedPo.balance ?? req.poValue) : null,
+                projectInflow: linkedRollup?.inflow ?? null,
+                projectOutflow: linkedRollup?.outflow ?? null,
+                projectCollectionPct: linkedRollup?.collectionPct ?? null,
+                projectContractValue: linkedRollup?.contractValue ?? null,
+                projectCommitted: linkedRollup?.committed ?? null,
+                projectNetCash: linkedRollup?.netCash ?? null,
+                projectHealth: linkedRollup?.health ?? null,
+              };
+            })}
+          />
         )}
       </Section>
       )}

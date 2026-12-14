@@ -26,7 +26,7 @@ import { terms } from '../../../lib/terms';
 import { star } from '../../actions/preferences';
 import { ProjectPageHeader } from '../projects/[projectId]/header';
 import { REPORTS, REPORT_GROUPS, exportListOf, reportOf, type Period, type Report, type ReportGroup } from './catalogue';
-import { RequestDecisionButtons, PostRequestButton, RemitRequestDrawer } from '../money/payments/remit-button';
+import { RequestDecisionButtons, PostRequestButton, RemitRequestDrawer, EditRemitRequestDrawer } from '../money/payments/remit-button';
 
 /**
  * The Reports Center — `docs/design/11-settings.html`, "Reports": categories
@@ -46,7 +46,7 @@ const FAVOURITES = 'favourites';
 
 export async function ReportsCenter({ params, project }: { params: Record<string, string | undefined>; project: Project | null }): Promise<ReactNode> {
   const client = await apiAsCaller();
-  const [t, prefs, projects, me, prList] = await Promise.all([
+  const [t, prefs, projects, me, prList, vendorsRes, posRes] = await Promise.all([
     terms(),
     load(client, API_ROUTES.preferences, {}),
     // a lookup, for the project picker on a firm-wide run: the widest window the endpoint allows
@@ -54,7 +54,19 @@ export async function ReportsCenter({ params, project }: { params: Record<string
     // the grants the shell layout already read, shared through `cache`
     myEntitlements(),
     project === null ? load(client, API_ROUTES.listPaymentRequests, {}) : Promise.resolve(null),
+    project === null ? load(client, API_ROUTES.listVendors, { query: { limit: '200' } }) : Promise.resolve(null),
+    project === null ? load(client, API_ROUTES.listPurchaseOrders, { query: { limit: '200' } }) : Promise.resolve(null),
   ]);
+  const projectNameOf = new Map((projects?.kind === 'ok' ? projects.data.items : []).map((p) => [p.id, p.name] as const));
+  const editVendors = (vendorsRes?.kind === 'ok' ? vendorsRes.data.items : []).map((v) => ({ id: v.id, name: v.name }));
+  const editOrders = (posRes?.kind === 'ok' ? posRes.data.items : []).map((po) => ({
+    id: po.id,
+    number: po.number,
+    gross: po.gross,
+    projectId: po.projectId,
+    projectName: po.projectId ? (projectNameOf.get(po.projectId) ?? '') : '',
+    vendorId: po.vendorId,
+  }));
   // only the reports whose reads this role reaches (each report's `modules`): the rest would only be refused
   const held = new Set(me.kind === 'ok' ? me.data.modules : []);
   const available = REPORTS.filter((r) => r.modules.every((m) => held.has(m)));
@@ -173,6 +185,7 @@ export async function ReportsCenter({ params, project }: { params: Record<string
                       <td data-label="UTR / Ref">{req.utrReference || '—'}</td>
                       <td data-label="Actions">
                         <div className="row-action">
+                          <EditRemitRequestDrawer request={req} vendors={editVendors} orders={editOrders} />
                           {req.stage === 'approved' ? (
                             <RemitRequestDrawer requestId={req.id} requestNo={req.requestNo} vendorName={req.vendorName} />
                           ) : null}

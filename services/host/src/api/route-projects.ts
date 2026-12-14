@@ -213,6 +213,7 @@ export const ROUTE_PROJECTS: Readonly<Record<string, ProjectShape>> = {
   [`POST ${V}/money/payment-requests/:requestId/decide`]: firm('payment requests are firm-wide treasury records'),
   [`POST ${V}/money/payment-requests/:requestId/remit`]: firm('payment requests are firm-wide treasury records'),
   [`POST ${V}/money/payment-requests/:requestId/post`]: firm('payment requests are firm-wide treasury records'),
+  [`PATCH ${V}/money/payment-requests/:requestId`]: firm('payment requests are firm-wide treasury records'),
   [`GET ${V}/money/projects/:projectId/inflows`]: PATH,
   [`POST ${V}/money/projects/:projectId/inflows`]: PATH,
   [`GET ${V}/money/retention`]: LIST,

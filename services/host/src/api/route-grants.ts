@@ -151,6 +151,7 @@ export const ROUTE_GRANTS: Readonly<Record<string, RouteGrant>> = {
   [`POST ${V}/money/payment-requests/:requestId/decide`]: m('payments', 'approve or reject a payment request'),
   [`POST ${V}/money/payment-requests/:requestId/remit`]: m('payments', 'remit a payment request'),
   [`POST ${V}/money/payment-requests/:requestId/post`]: m('payments', 'post a payment request'),
+  [`PATCH ${V}/money/payment-requests/:requestId`]: m('payments', 'edit a payment request'),
   [`GET ${V}/money/projects/:projectId/inflows`]: m('client_billing', 'see project inflows'),
   [`POST ${V}/money/projects/:projectId/inflows`]: m('client_billing', 'record client inflow'),
   [`GET ${V}/money/retention`]: m('payments', 'see retention'),
