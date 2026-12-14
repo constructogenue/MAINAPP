@@ -42,15 +42,27 @@ export function purchaseOrderDocumentRoutes(options: { readonly queue: RenderQue
     const ctx = tenantOf(c);
     const order = await purchaseOrderForDocument(tx, id);
     if (order === null) return notFound(c);
-    const [name, company, project] = await Promise.all([
+    const [name, company, project, poTermRows] = await Promise.all([
       currentTenantName(tx),
       getCompanyProfile(tx),
       order.projectId === null ? Promise.resolve(null) : projectForInvoice(tx, order.projectId),
+      tx.query<{ payment_terms: string; general_terms: string; expected_delivery_date: string | null; reference_number: string }>(
+        `SELECT payment_terms, general_terms, expected_delivery_date::text, reference_number
+           FROM procurement.purchase_orders WHERE id = $1`,
+        [id],
+      ),
     ]);
+    const pt = poTermRows[0];
+    const combinedTerms = [
+      pt?.payment_terms ? `Payment Terms: ${pt.payment_terms}` : '',
+      pt?.expected_delivery_date ? `Expected Delivery: ${pt.expected_delivery_date}` : '',
+      pt?.reference_number ? `Reference / Quote #: ${pt.reference_number}` : '',
+      pt?.general_terms || company.documentFooter || '',
+    ].filter(Boolean).join('\n');
     const request = purchaseOrderRenderRequest(
       {
         ...order,
-        buyer: { name, gstin: company.gstin, address: company.address, terms: company.documentFooter, signatory: company.signatory },
+        buyer: { name, gstin: company.gstin, address: company.address, terms: combinedTerms, signatory: company.signatory },
         projectCode: project?.code ?? null,
       },
       await getTerminology(tx),

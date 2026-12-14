@@ -2,7 +2,8 @@ import type { ReactNode } from 'react';
 import { API_ROUTES } from '@cog/contracts';
 import { formatIndianRupees, formatQuantity } from '@cog/money';
 import { NotFoundState, UnreachableState, indiaDay, load } from '@cog/design-system';
-import { apiAsCaller } from '../../../lib/api';
+import { apiAsCaller, apiBaseUrl, thisBrowser } from '../../../lib/api';
+import { currentCredential } from '../../../lib/session';
 import { orderStateLabel } from '../../(shell)/purchase-orders/status';
 import { PrintActions } from './print-actions';
 import './po-sheet.css';
@@ -80,12 +81,21 @@ export default async function PurchaseOrderPrintPage({
   if (one.kind === 'refused') return <NotFoundState what="Purchase order" backHref="/purchase-orders" backLabel="Back to Orders" />;
 
   const order = one.data;
-  const [linesRes, vendorRes, projectRes, companyRes, tenantRes] = await Promise.all([
+  const credential = await currentCredential();
+  const [linesRes, vendorRes, projectRes, companyRes, tenantRes, termsRes] = await Promise.all([
     load(client, API_ROUTES.purchaseOrderLines, { params: { id } }),
     load(client, API_ROUTES.getVendor, { params: { vendorId: order.vendorId } }),
     order.projectId ? load(client, API_ROUTES.getProject, { params: { projectId: order.projectId } }) : Promise.resolve(null),
     load(client, API_ROUTES.companyProfile, {}),
     load(client, API_ROUTES.tenantSettings, {}),
+    credential
+      ? fetch(`${apiBaseUrl()}/api/v1/purchase-orders/${id}/terms`, {
+          headers: { ...(await thisBrowser()), authorization: `Bearer ${credential}` },
+          cache: 'no-store',
+        })
+          .then((r) => (r.ok ? (r.json() as Promise<{ paymentTerms?: string; generalTerms?: string; expectedDeliveryDate?: string | null; referenceNumber?: string }>) : null))
+          .catch(() => null)
+      : Promise.resolve(null),
   ]);
 
   const lines = linesRes.kind === 'ok' ? linesRes.data.items : [];
@@ -220,8 +230,17 @@ export default async function PurchaseOrderPrintPage({
         </section>
 
         <footer className="po-terms">
+          {(termsRes?.paymentTerms || termsRes?.expectedDeliveryDate || termsRes?.referenceNumber) ? (
+            <div style={{ marginBottom: '12px', padding: '8px 10px', border: '1px solid #d6d3d1', borderRadius: '4px', fontSize: '12px' }}>
+              {termsRes.paymentTerms ? <div><strong>Payment Terms:</strong> {termsRes.paymentTerms}</div> : null}
+              {termsRes.expectedDeliveryDate ? <div><strong>Expected Delivery:</strong> {termsRes.expectedDeliveryDate}</div> : null}
+              {termsRes.referenceNumber ? <div><strong>Reference / Quote #:</strong> {termsRes.referenceNumber}</div> : null}
+            </div>
+          ) : null}
           <h3>General Terms &amp; Conditions</h3>
-          {company?.documentFooter ? (
+          {termsRes?.generalTerms ? (
+            <p style={{ whiteSpace: 'pre-line' }}>{termsRes.generalTerms}</p>
+          ) : company?.documentFooter ? (
             <p>{company.documentFooter}</p>
           ) : (
             <ol>
