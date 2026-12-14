@@ -237,6 +237,7 @@ export const ROUTE_GRANTS: Readonly<Record<string, RouteGrant>> = {
   [`POST ${V}/purchase-orders`]: ma('purchase_orders', 'create_po', 'raise purchase orders'),
   [`GET ${V}/purchase-orders/:id`]: m('purchase_orders', 'see purchase orders'),
   [`PATCH ${V}/purchase-orders/:id`]: ma('purchase_orders', 'create_po', 'change purchase orders'),
+  [`DELETE ${V}/purchase-orders/:id`]: ma('purchase_orders', 'create_po', 'delete purchase orders'),
   [`GET ${V}/purchase-orders/:id/approval-steps`]: m('purchase_orders', "see an order's approval steps"),
   // the module, `approve_po` and the stage's role, refused in the engine's one voice by approvals.ts (`mayDecide`)
   // the other chains (J-12): the module the subject lives in, and then the step's role, in the engine (`decisions.ts`), as an

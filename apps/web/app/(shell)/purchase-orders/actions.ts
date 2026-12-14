@@ -1,6 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
 import { API_ROUTES, type PurchaseOrderLineInput } from '@cog/contracts';
 import {
   MoneyInputError,
@@ -9,7 +10,8 @@ import {
   parseRupeesToWire,
   parseWholeNumber,
 } from '@cog/money';
-import { apiAsCaller } from '../../../lib/api';
+import { apiAsCaller, apiBaseUrl, thisBrowser } from '../../../lib/api';
+import { currentCredential } from '../../../lib/session';
 import {
   type ActionState,
   failed,
@@ -256,4 +258,26 @@ export async function cancelOrder(id: string, version: number, _previous: Action
   const result = await load(await apiAsCaller(), API_ROUTES.cancelPurchaseOrder, { params: { id }, body: { expectedVersion: version } });
   revalidateAfter(result, `/purchase-orders/${id}`, '/purchase-orders', '/approvals', '/', ['/projects/[projectId]/orders/[id]', 'page']);
   return result.kind === 'ok' ? succeeded('Order cancelled.') : refused(result);
+}
+
+/** Permanently delete a purchase order that has no bills or receipts, then return to the list. */
+export async function deleteOrder(id: string, listHref: string, _previous: ActionState, _form: FormData): Promise<ActionState> {
+  const credential = await currentCredential();
+  if (!credential) return failed('Sign in again to delete this order.');
+  const res = await fetch(`${apiBaseUrl()}/api/v1/purchase-orders/${id}`, {
+    method: 'DELETE',
+    headers: {
+      ...(await thisBrowser()),
+      authorization: `Bearer ${credential}`,
+    },
+    cache: 'no-store',
+  });
+  if (!res.ok) {
+    const err = (await res.json().catch(() => ({}))) as { message?: string };
+    return failed(err.message ?? `Could not delete purchase order (${String(res.status)}).`);
+  }
+  revalidatePath('/purchase-orders');
+  revalidatePath('/');
+  revalidatePath(listHref);
+  redirect(listHref);
 }

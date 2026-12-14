@@ -563,6 +563,36 @@ export function purchaseOrderRoutes(catalogue: PurchaseOrderPorts): Hono {
     return c.json(result);
   });
 
+  app.delete('/:id', async (c) => {
+    const id = c.req.param('id');
+    if (!z.uuid().safeParse(id).success) return notFound(c);
+    const tx = txOf(c);
+    const existing = await tx.query(
+      `SELECT id FROM procurement.purchase_orders WHERE id = $1`,
+      [id],
+    );
+    if (existing.length === 0) return notFound(c);
+
+    const bills = await tx.query(
+      `SELECT 1 FROM procurement.vendor_bills WHERE purchase_order_id = $1 LIMIT 1`,
+      [id],
+    );
+    if (bills.length > 0) {
+      return c.json(
+        {
+          code: 'CONFLICT',
+          message: 'Cannot delete this Purchase Order because vendor bills exist against it. Cancel it instead.',
+          requestId: requestId(c),
+        },
+        409,
+      );
+    }
+
+    await tx.query(`DELETE FROM procurement.po_lines WHERE purchase_order_id = $1`, [id]);
+    await tx.query(`DELETE FROM procurement.purchase_orders WHERE id = $1`, [id]);
+    return c.json({ deleted: true, id });
+  });
+
   /**
    * Orders for the resolved tenant.
    *

@@ -21,7 +21,7 @@ import {
 import { apiAsCaller } from '../../../../lib/api';
 import { drawSteps } from '../../../../lib/approval-steps';
 import { DecisionPane } from '../../approvals/forms';
-import { cancelOrder, sendOrderForApproval } from '../actions';
+import { cancelOrder, deleteOrder, sendOrderForApproval } from '../actions';
 import { EditOrderLinesButton, RenameOrderForm } from '../forms';
 import { namesFor } from '../../../../lib/names';
 import { NoteOpened } from '../../../_components/note-opened';
@@ -259,8 +259,20 @@ export async function OrderView({ id, pdf, projectId }: { id: string; pdf: strin
                   pendingLabel="Cancelling…"
                   className="btn danger sm"
                   confirm={{
-                    title: `Cancel approved order ${order.number}?`,
-                    body: 'This cancels the approved order so no new bills or receipts are raised against it.',
+                    title: `Cancel ${order.number}?`,
+                    body: 'A cancelled order cannot be reopened or billed against.',
+                  }}
+                />
+              ) : null}
+              {mayRename && order.billed === '0' ? (
+                <ActionButton
+                  action={deleteOrder.bind(null, order.id, listHref)}
+                  label="Delete order"
+                  pendingLabel="Deleting…"
+                  className="btn danger sm"
+                  confirm={{
+                    title: `Delete ${order.number}?`,
+                    body: 'This permanently deletes the purchase order and its line items.',
                   }}
                 />
               ) : null}
