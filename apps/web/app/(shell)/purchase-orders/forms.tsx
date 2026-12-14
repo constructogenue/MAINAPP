@@ -177,43 +177,65 @@ export function NewOrderForm({
           label="Order number (optional)"
           hint="Leave blank to assign the next order number automatically."
         />
+        <div className="field">
+          <label htmlFor="po-payment-terms">Payment terms</label>
+          <input
+            id="po-payment-terms"
+            name="paymentTerms"
+            list="po-payment-terms-list"
+            placeholder="e.g. 50% advance, 50% on delivery"
+          />
+          <datalist id="po-payment-terms-list">
+            <option value="100% against delivery" />
+            <option value="50% advance, 50% on delivery" />
+            <option value="30% advance, 70% on delivery" />
+            <option value="30 days net credit" />
+            <option value="45 days net credit" />
+          </datalist>
+        </div>
       </div>
 
-      {selectedProjectId ? (
-        <div className="row">
-          <div className="field">
-            <label htmlFor="boq-import-select">Import line from project BOQ</label>
-            <select
-              id="boq-import-select"
-              disabled={boqState !== 'ready' || !boqItems.length}
-              value={selectedBoqId}
-              onChange={(e) => setSelectedBoqId(e.target.value)}
-            >
-              <option value="">
-                {boqState === 'loading' ? 'Loading BOQ…' : boqState === 'error' ? 'BOQ unavailable' : boqItems.length === 0 ? 'No BOQ items on this project' : 'Select a BOQ line to import…'}
-              </option>
-              {boqItems.map((b) => (
-                <option key={b.id} value={b.id} disabled={BigInt(b.remainingMicros) <= 0n}>
-                  {b.section} {b.itemNo} — {b.description.slice(0, 60)} ({formatQuantity(b.remainingMicros)} {b.uom} left)
-                </option>
-              ))}
-            </select>
-          </div>
-          <button
-            type="button"
-            className="btn"
-            disabled={!selectedBoqId}
-            onClick={importBoqLine}
+      <div className="row">
+        <div className="field">
+          <label htmlFor="boq-import-select">Import line from project BOQ</label>
+          <select
+            id="boq-import-select"
+            disabled={!selectedProjectId || boqState !== 'ready' || !boqItems.length}
+            value={selectedBoqId}
+            onChange={(e) => setSelectedBoqId(e.target.value)}
           >
-            Import BOQ line
-          </button>
-          {boqState === 'error' ? (
-            <div role="alert">Could not load the BOQ. <button type="button" className="btn" onClick={() => setRetry((n) => n + 1)}>Retry</button></div>
-          ) : boqItems.length > 0 ? (
-            <p className="hint">Fully ordered lines are disabled. Enter the vendor rate where the BOQ has no cost rate.</p>
-          ) : null}
+            <option value="">
+              {!selectedProjectId
+                ? 'Select a project above to load BOQ items…'
+                : boqState === 'loading'
+                  ? 'Loading BOQ…'
+                  : boqState === 'error'
+                    ? 'BOQ unavailable'
+                    : boqItems.length === 0
+                      ? 'No BOQ items on this project'
+                      : 'Select a BOQ line to import…'}
+            </option>
+            {boqItems.map((b) => (
+              <option key={b.id} value={b.id} disabled={BigInt(b.remainingMicros) <= 0n}>
+                {b.section} {b.itemNo} — {b.description.slice(0, 60)} ({formatQuantity(b.remainingMicros)} {b.uom} left)
+              </option>
+            ))}
+          </select>
         </div>
-      ) : null}
+        <button
+          type="button"
+          className="btn"
+          disabled={!selectedProjectId || !selectedBoqId}
+          onClick={importBoqLine}
+        >
+          Import BOQ line
+        </button>
+        {selectedProjectId && boqState === 'error' ? (
+          <div role="alert">Could not load the BOQ. <button type="button" className="btn" onClick={() => setRetry((n) => n + 1)}>Retry</button></div>
+        ) : selectedProjectId && boqItems.length > 0 ? (
+          <p className="hint">Fully ordered lines are disabled. Enter the vendor rate where the BOQ has no cost rate.</p>
+        ) : null}
+      </div>
 
       <div className="tbl-wrap">
         <table className="tbl" data-stack="fields">

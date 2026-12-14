@@ -208,7 +208,7 @@ export default async function ProjectOverview({
                   title="Client Inflow (Revenue)"
                   help="Contract value, billed to client, and inflow received."
                   action={<CardAction href={`/projects/${projectId}/client-billing?new=1#raise`}>Raise invoice</CardAction>}
-                  span={3}
+                  span={6}
                 >
                   <dl className="kv">
                     <dt>Contract Value</dt>
@@ -219,7 +219,7 @@ export default async function ProjectOverview({
                     <dd><Money wire={r.inflow} /></dd>
                   </dl>
                 </Card>
-                <Card title="PO Committed & Payable" help="Total PO committed, paid outflow, and pending payable." span={3}>
+                <Card title="PO Committed & Payable" help="Total PO committed, paid outflow, and pending payable." span={6}>
                   <dl className="kv">
                     <dt>Total PO Committed</dt>
                     <dd><Money wire={r.committed} /></dd>
@@ -229,7 +229,7 @@ export default async function ProjectOverview({
                     <dd><Money wire={r.pendingOutflow ?? '0'} /></dd>
                   </dl>
                 </Card>
-                <Card title="Net Cash Position" help="Net cash in hand, TDS deducted, margin at risk, and gross margin (actual & planned)." span={3}>
+                <Card title="Net Cash Position" help="Net cash in hand, TDS deducted, margin at risk, and gross margin (actual & planned)." span={6}>
                   <dl className="kv">
                     <dt>Net Cash In Hand</dt>
                     <dd><Money wire={r.netCash ?? '0'} /></dd>
@@ -249,7 +249,7 @@ export default async function ProjectOverview({
                     <dd>{r.margin.atRisk === null ? '—' : <Money wire={r.margin.atRisk} />}</dd>
                   </dl>
                 </Card>
-                <Card title="Budget Discipline" help="Ordered share of contract, BOQ cost budget, and project health." span={3}>
+                <Card title="Budget Discipline" help="Ordered share of contract, BOQ cost budget, and project health." span={6}>
                   <dl className="kv">
                     <dt>Ordered % of Contract</dt>
                     <dd>{r.orderedPct === null ? '—' : `${r.orderedPct}%`}</dd>
@@ -260,14 +260,6 @@ export default async function ProjectOverview({
                   </dl>
                 </Card>
               </DashGrid>
-              <nav className="subtabs" aria-label="Project sections">
-                <Link href={`/projects/${projectId}/orders`}>Purchase Orders Ledger ({r.orderCount})</Link>
-                <Link href={`/projects/${projectId}/boq`}>Project BOQ &amp; Estimation</Link>
-                <Link href={`/projects/${projectId}/schedule`}>Schedule &amp; Tasks</Link>
-                <Link href={`/projects/${projectId}/bills`}>Vendor Bills</Link>
-                <Link href={`/projects/${projectId}/client-billing`}>Client Billing</Link>
-                <Link href={`/projects/${projectId}/team`}>Site Workforce &amp; Team</Link>
-              </nav>
             </Section>
           );
         })()

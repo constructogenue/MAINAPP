@@ -32,13 +32,14 @@ export function StageForms({
   code: string;
   moves: readonly string[];
 }): ReactNode {
-  if (moves.length === 0) {
+  const visibleMoves = moves.filter((state) => state !== 'lost');
+  if (visibleMoves.length === 0) {
     return <p className="hint u-m0">This project is in a final state; nothing moves it.</p>;
   }
   return (
     <div className="stack">
-      {moves.map((state) => {
-        const label = projectMoveLabel(state);
+      {visibleMoves.map((state) => {
+        const label = state === 'won' ? 'Confirm & Start Project' : projectMoveLabel(state);
         return (
           <ActionButton
             key={state}

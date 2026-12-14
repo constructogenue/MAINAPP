@@ -44,7 +44,6 @@ export default async function ProjectLayout({
   return (
     <>
       <NoteOpened kind="project" id={p.id} title={`${p.code} · ${p.name}`} subtitle={p.clientName} href={`/projects/${p.id}`} projectId={p.id} />
-      {links.length > 1 ? <ProjectTabs links={links} /> : null}
       {children}
     </>
   );

@@ -387,3 +387,12 @@ button.erp-kpi.active {
 .erp-link:hover {
   text-decoration: underline;
 }
+
+/* Prevent values and status pills from overflowing inside Project Overview cards */
+.card .kv dt,
+.card .kv dd {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
