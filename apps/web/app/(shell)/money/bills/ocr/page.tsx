@@ -6,21 +6,14 @@ interface OcrQueueItem {
   jobId: string;
   extractionId: string;
   fileName: string;
-  jobStatus: string;
   ocrEngine: string;
-  confidenceBp: number;
   vendorLegalName: string;
   vendorGstin: string;
   invoiceNumber: string;
   invoiceDate: string | null;
   poReference: string;
-  taxablePaise: string;
-  cgstPaise: string;
-  sgstPaise: string;
-  igstPaise: string;
   totalPaise: string;
   validationFlags: string[];
-  matchMode: 'two_way' | 'three_way';
   matchStatus: string;
 }
 
@@ -97,93 +90,85 @@ export default function InvoiceOcrPage() {
   }
 
   return (
-    <div className="space-y-6 p-6">
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-stone-200 pb-4">
+    <div className="erp-page">
+      <div className="erp-head">
         <div>
-          <h1 className="text-2xl font-semibold text-stone-900">Invoice OCR &amp; 2/3-Way PO Matching</h1>
-          <p className="text-sm text-stone-600">
+          <h1 className="erp-title">Invoice OCR &amp; 2/3-Way PO Matching</h1>
+          <p className="erp-sub">
             Upload vendor GST invoices. Extractions remain draft until verified and approved by Finance.
           </p>
         </div>
-        <div className="flex items-center gap-3">
-          <select
-            value={matchMode}
-            onChange={(e) => setMatchMode(e.target.value as 'two_way' | 'three_way')}
-            className="rounded border border-stone-300 px-3 py-1.5 text-sm"
-          >
+        <div className="erp-actions">
+          <select value={matchMode} onChange={(e) => setMatchMode(e.target.value as 'two_way' | 'three_way')} className="erp-select" style={{ width: '240px' }}>
             <option value="two_way">2-Way Match (PO vs Invoice)</option>
             <option value="three_way">3-Way Match (PO + GRN vs Invoice)</option>
           </select>
-          <label className="cursor-pointer rounded bg-stone-900 px-4 py-2 text-sm font-medium text-white">
+          <label className="erp-btn erp-btn-primary">
             {busy ? 'Processing...' : 'Upload Invoice'}
-            <input type="file" accept=".pdf,image/*" onChange={handleFileUpload} className="hidden" disabled={busy} />
+            <input type="file" accept=".pdf,image/*" onChange={handleFileUpload} style={{ display: 'none' }} disabled={busy} />
           </label>
         </div>
       </div>
 
-      {msg && <div className="rounded bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900">{msg}</div>}
+      {msg && <div className="erp-notice">{msg}</div>}
 
-      <div className="overflow-x-auto rounded-lg border border-stone-200 bg-white">
-        <table className="w-full text-left text-sm">
-          <thead className="bg-stone-50 text-xs uppercase text-stone-500">
-            <tr>
-              <th className="px-4 py-3">File / Invoice</th>
-              <th className="px-4 py-3">Vendor &amp; GSTIN</th>
-              <th className="px-4 py-3">PO Ref</th>
-              <th className="px-4 py-3">Total (INR)</th>
-              <th className="px-4 py-3">Match &amp; Flags</th>
-              <th className="px-4 py-3">Action</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-stone-100">
-            {items.length === 0 ? (
+      <div className="erp-card">
+        <div className="erp-table-wrap">
+          <table className="erp-table">
+            <thead>
               <tr>
-                <td colSpan={6} className="px-4 py-8 text-center text-stone-500">
-                  No OCR invoices queued yet.
-                </td>
+                <th>File / Invoice</th>
+                <th>Vendor &amp; GSTIN</th>
+                <th>PO Ref</th>
+                <th>Total (INR)</th>
+                <th>Match &amp; Flags</th>
+                <th>Action</th>
               </tr>
-            ) : (
-              items.map((item) => (
-                <tr key={item.jobId}>
-                  <td className="px-4 py-3">
-                    <div className="font-medium">{item.invoiceNumber || item.fileName}</div>
-                    <div className="text-xs text-stone-500">{item.invoiceDate || 'No date'} · {item.ocrEngine}</div>
-                  </td>
-                  <td className="px-4 py-3">
-                    <div>{item.vendorLegalName || 'Unknown'}</div>
-                    <div className="font-mono text-xs text-stone-500">{item.vendorGstin || 'No GSTIN'}</div>
-                  </td>
-                  <td className="px-4 py-3 font-mono text-xs">{item.poReference || '—'}</td>
-                  <td className="px-4 py-3 font-medium">₹{(Number(item.totalPaise) / 100).toLocaleString('en-IN')}</td>
-                  <td className="px-4 py-3">
-                    <span className="rounded bg-stone-100 px-2 py-0.5 text-xs capitalize">{item.matchStatus}</span>
-                    {item.validationFlags?.length > 0 && (
-                      <div className="mt-1 text-[11px] text-rose-700">{item.validationFlags.join(', ')}</div>
-                    )}
-                  </td>
-                  <td className="px-4 py-3 space-x-2">
-                    {item.matchStatus !== 'approved' && item.matchStatus !== 'rejected' && (
-                      <>
-                        <button
-                          onClick={() => handleReview(item.extractionId, 'approve')}
-                          className="rounded bg-emerald-700 px-2.5 py-1 text-xs text-white"
-                        >
-                          Approve
-                        </button>
-                        <button
-                          onClick={() => handleReview(item.extractionId, 'reject')}
-                          className="rounded bg-rose-700 px-2.5 py-1 text-xs text-white"
-                        >
-                          Reject
-                        </button>
-                      </>
-                    )}
+            </thead>
+            <tbody>
+              {items.length === 0 ? (
+                <tr>
+                  <td colSpan={6} style={{ textAlign: 'center', color: 'var(--neutral-700)', padding: '24px' }}>
+                    No OCR invoices queued yet.
                   </td>
                 </tr>
-              ))
-            )}
-          </tbody>
-        </table>
+              ) : (
+                items.map((item) => (
+                  <tr key={item.jobId}>
+                    <td>
+                      <strong>{item.invoiceNumber || item.fileName}</strong>
+                      <div className="erp-sub">{item.invoiceDate || 'No date'} · {item.ocrEngine}</div>
+                    </td>
+                    <td>
+                      <div>{item.vendorLegalName || 'Unknown'}</div>
+                      <div className="erp-mono">{item.vendorGstin || 'No GSTIN'}</div>
+                    </td>
+                    <td className="erp-mono">{item.poReference || '—'}</td>
+                    <td><strong>₹{(Number(item.totalPaise) / 100).toLocaleString('en-IN')}</strong></td>
+                    <td>
+                      <span className="erp-badge erp-badge-gray">{item.matchStatus}</span>
+                      {item.validationFlags?.length > 0 && (
+                        <div className="erp-sub" style={{ color: '#b91c1c' }}>{item.validationFlags.join(', ')}</div>
+                      )}
+                    </td>
+                    <td>
+                      {item.matchStatus !== 'approved' && item.matchStatus !== 'rejected' && (
+                        <div className="erp-actions">
+                          <button onClick={() => handleReview(item.extractionId, 'approve')} className="erp-btn erp-btn-sm erp-btn-success">
+                            Approve
+                          </button>
+                          <button onClick={() => handleReview(item.extractionId, 'reject')} className="erp-btn erp-btn-sm erp-btn-danger">
+                            Reject
+                          </button>
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
   );

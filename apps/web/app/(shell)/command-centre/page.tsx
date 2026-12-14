@@ -44,27 +44,14 @@ interface CommandCentreData {
     recoveryCommitment: string | null;
     escalationStatus: string;
   }>;
-  departmentPerformance: Array<{
-    department: string;
-    totalActivities: number;
-    delayedActivities: number;
-    avgProgressPct: number;
-  }>;
-  employeeWorkload: Array<{
-    employeeId: string;
-    employeeName: string;
-    assignedActivities: number;
-    delayedActivities: number;
-    avgProgressPct: number;
-  }>;
 }
 
-const HEALTH_BADGE: Record<string, string> = {
-  on_track: 'bg-emerald-100 text-emerald-900',
-  at_risk: 'bg-amber-100 text-amber-900',
-  delayed: 'bg-rose-100 text-rose-900',
-  ahead: 'bg-sky-100 text-sky-900',
-  not_started: 'bg-stone-100 text-stone-700',
+const HEALTH_CLASS: Record<string, string> = {
+  on_track: 'erp-badge erp-badge-green',
+  at_risk: 'erp-badge erp-badge-amber',
+  delayed: 'erp-badge erp-badge-red',
+  ahead: 'erp-badge erp-badge-blue',
+  not_started: 'erp-badge erp-badge-gray',
 };
 
 export default function CommandCentrePage() {
@@ -99,139 +86,143 @@ export default function CommandCentrePage() {
 
   if (error) {
     return (
-      <div className="p-6">
-        <div className="rounded-lg border border-rose-200 bg-rose-50 p-4 text-sm text-rose-900">
-          {error}
-        </div>
+      <div className="erp-page">
+        <div className="erp-notice erp-notice-error">{error}</div>
       </div>
     );
   }
 
   if (!data) {
-    return <div className="p-6 text-sm text-stone-500">Loading Management Command Centre...</div>;
+    return <div className="erp-page erp-sub">Loading Management Command Centre...</div>;
   }
 
   const s = data.summary;
 
   return (
-    <div className="space-y-6 p-6">
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-stone-200 pb-4">
+    <div className="erp-page">
+      <div className="erp-head">
         <div>
-          <h1 className="text-2xl font-semibold text-stone-900">Management Command Centre</h1>
-          <p className="text-sm text-stone-600">
+          <h1 className="erp-title">Management Command Centre</h1>
+          <p className="erp-sub">
             Weighted schedule progress, SPI, project health, delayed activity accountability &amp; automated escalations.
           </p>
         </div>
-        <button onClick={runSweep} className="rounded bg-stone-900 px-4 py-2 text-xs font-medium text-white">
-          Run Escalation Sweep
-        </button>
-      </div>
-
-      {sweepMsg && <div className="rounded bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900">{sweepMsg}</div>}
-
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
-        <div className="rounded-lg border border-stone-200 bg-white p-3">
-          <div className="text-xs text-stone-500">Active Projects</div>
-          <div className="mt-1 text-2xl font-semibold">{s.totalActiveProjects}</div>
-        </div>
-        <div className="rounded-lg border border-stone-200 bg-white p-3">
-          <div className="text-xs text-stone-500">On Track / Ahead</div>
-          <div className="mt-1 text-2xl font-semibold text-emerald-700">{s.onSchedule + s.ahead}</div>
-        </div>
-        <div className="rounded-lg border border-stone-200 bg-white p-3">
-          <div className="text-xs text-stone-500">At Risk</div>
-          <div className="mt-1 text-2xl font-semibold text-amber-700">{s.atRisk}</div>
-        </div>
-        <div className="rounded-lg border border-stone-200 bg-white p-3">
-          <div className="text-xs text-stone-500">Delayed</div>
-          <div className="mt-1 text-2xl font-semibold text-rose-700">{s.delayed}</div>
-        </div>
-        <div className="rounded-lg border border-stone-200 bg-white p-3">
-          <div className="text-xs text-stone-500">Pending DPRs</div>
-          <div className="mt-1 text-2xl font-semibold">{s.pendingDprApprovals}</div>
-        </div>
-        <div className="rounded-lg border border-stone-200 bg-white p-3">
-          <div className="text-xs text-stone-500">Material Blockers</div>
-          <div className="mt-1 text-2xl font-semibold">{s.procurementBlockerCount}</div>
+        <div className="erp-actions">
+          <button onClick={runSweep} className="erp-btn erp-btn-primary">
+            Run Escalation Sweep
+          </button>
         </div>
       </div>
 
-      <div className="overflow-x-auto rounded-lg border border-stone-200 bg-white">
-        <div className="border-b border-stone-200 px-4 py-3 text-sm font-semibold">Project Health &amp; SPI</div>
-        <table className="w-full text-left text-sm">
-          <thead className="bg-stone-50 text-xs uppercase text-stone-500">
-            <tr>
-              <th className="px-4 py-2">Project</th>
-              <th className="px-4 py-2">Health</th>
-              <th className="px-4 py-2">Weighted Plan</th>
-              <th className="px-4 py-2">Weighted Actual</th>
-              <th className="px-4 py-2">SPI</th>
-              <th className="px-4 py-2">Forecast Handover</th>
-              <th className="px-4 py-2">Delayed</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-stone-100">
-            {data.projectHealth.map((p) => (
-              <tr key={p.projectId}>
-                <td className="px-4 py-2 font-medium">
-                  <Link href={`/projects/${p.projectId}/schedule`} className="hover:underline">
-                    {p.code} — {p.name}
-                  </Link>
-                </td>
-                <td className="px-4 py-2">
-                  <span className={`rounded px-2 py-0.5 text-xs font-medium capitalize ${HEALTH_BADGE[p.health]}`}>
-                    {p.health.replace('_', ' ')}
-                  </span>
-                </td>
-                <td className="px-4 py-2">{p.weightedPlannedPct}%</td>
-                <td className="px-4 py-2">{p.weightedActualPct}%</td>
-                <td className="px-4 py-2 font-mono">{p.spi ?? '—'}</td>
-                <td className="px-4 py-2 font-mono text-xs">{p.forecastHandover ?? '—'}</td>
-                <td className="px-4 py-2 text-rose-700">{p.delayedCount}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      {sweepMsg && <div className="erp-notice">{sweepMsg}</div>}
+
+      <div className="erp-kpis">
+        <div className="erp-kpi">
+          <div className="erp-kpi-label">Active Projects</div>
+          <div className="erp-kpi-val">{s.totalActiveProjects}</div>
+        </div>
+        <div className="erp-kpi">
+          <div className="erp-kpi-label">On Track / Ahead</div>
+          <div className="erp-kpi-val" style={{ color: '#166534' }}>{s.onSchedule + s.ahead}</div>
+        </div>
+        <div className="erp-kpi">
+          <div className="erp-kpi-label">At Risk</div>
+          <div className="erp-kpi-val" style={{ color: '#92400e' }}>{s.atRisk}</div>
+        </div>
+        <div className="erp-kpi">
+          <div className="erp-kpi-label">Delayed</div>
+          <div className="erp-kpi-val" style={{ color: '#b91c1c' }}>{s.delayed}</div>
+        </div>
+        <div className="erp-kpi">
+          <div className="erp-kpi-label">Pending DPRs</div>
+          <div className="erp-kpi-val">{s.pendingDprApprovals}</div>
+        </div>
+        <div className="erp-kpi">
+          <div className="erp-kpi-label">Material Blockers</div>
+          <div className="erp-kpi-val">{s.procurementBlockerCount}</div>
+        </div>
       </div>
 
-      <div className="overflow-x-auto rounded-lg border border-stone-200 bg-white">
-        <div className="border-b border-stone-200 px-4 py-3 text-sm font-semibold">Delayed Activity Accountability</div>
-        <table className="w-full text-left text-xs">
-          <thead className="bg-stone-50 uppercase text-stone-500">
-            <tr>
-              <th className="px-3 py-2">Project</th>
-              <th className="px-3 py-2">Activity</th>
-              <th className="px-3 py-2">Delay</th>
-              <th className="px-3 py-2">Responsible Employee</th>
-              <th className="px-3 py-2">Blocker Owner</th>
-              <th className="px-3 py-2">Recovery Date</th>
-              <th className="px-3 py-2">Escalation</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-stone-100">
-            {data.delayedAccountability.length === 0 ? (
+      <div className="erp-card">
+        <div className="erp-card-head">Project Health &amp; SPI</div>
+        <div className="erp-table-wrap">
+          <table className="erp-table">
+            <thead>
               <tr>
-                <td colSpan={7} className="px-4 py-6 text-center text-stone-500">
-                  No delayed activities across active projects.
-                </td>
+                <th>Project</th>
+                <th>Health</th>
+                <th>Weighted Plan</th>
+                <th>Weighted Actual</th>
+                <th>SPI</th>
+                <th>Forecast Handover</th>
+                <th>Delayed</th>
               </tr>
-            ) : (
-              data.delayedAccountability.map((d) => (
-                <tr key={d.activityId}>
-                  <td className="px-3 py-2 font-mono">{d.projectCode}</td>
-                  <td className="px-3 py-2 font-medium">
-                    [{d.activityCode}] {d.activityName}
+            </thead>
+            <tbody>
+              {data.projectHealth.map((p) => (
+                <tr key={p.projectId}>
+                  <td>
+                    <Link href={`/projects/${p.projectId}/schedule`} className="erp-link">
+                      {p.code} — {p.name}
+                    </Link>
                   </td>
-                  <td className="px-3 py-2 font-semibold text-rose-700">{d.delayDays}d</td>
-                  <td className="px-3 py-2 font-semibold text-stone-900">{d.responsibleEmployee}</td>
-                  <td className="px-3 py-2">{d.blockerOwner}</td>
-                  <td className="px-3 py-2 font-mono">{d.recoveryCommitment ?? 'Pending'}</td>
-                  <td className="px-3 py-2">{d.escalationStatus}</td>
+                  <td>
+                    <span className={HEALTH_CLASS[p.health] ?? 'erp-badge erp-badge-gray'}>
+                      {p.health.replace('_', ' ')}
+                    </span>
+                  </td>
+                  <td>{p.weightedPlannedPct}%</td>
+                  <td>{p.weightedActualPct}%</td>
+                  <td className="erp-mono">{p.spi ?? '—'}</td>
+                  <td className="erp-mono">{p.forecastHandover ?? '—'}</td>
+                  <td style={{ color: p.delayedCount > 0 ? '#b91c1c' : undefined }}>{p.delayedCount}</td>
                 </tr>
-              ))
-            )}
-          </tbody>
-        </table>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div className="erp-card">
+        <div className="erp-card-head">Delayed Activity Accountability</div>
+        <div className="erp-table-wrap">
+          <table className="erp-table">
+            <thead>
+              <tr>
+                <th>Project</th>
+                <th>Activity</th>
+                <th>Delay</th>
+                <th>Responsible Employee</th>
+                <th>Blocker Owner</th>
+                <th>Recovery Date</th>
+                <th>Escalation</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.delayedAccountability.length === 0 ? (
+                <tr>
+                  <td colSpan={7} style={{ textAlign: 'center', color: 'var(--neutral-700)', padding: '24px' }}>
+                    No delayed activities across active projects.
+                  </td>
+                </tr>
+              ) : (
+                data.delayedAccountability.map((d) => (
+                  <tr key={d.activityId}>
+                    <td className="erp-mono">{d.projectCode}</td>
+                    <td>
+                      <strong>[{d.activityCode}]</strong> {d.activityName}
+                    </td>
+                    <td style={{ color: '#b91c1c', fontWeight: 600 }}>{d.delayDays}d</td>
+                    <td style={{ fontWeight: 600 }}>{d.responsibleEmployee}</td>
+                    <td>{d.blockerOwner}</td>
+                    <td className="erp-mono">{d.recoveryCommitment ?? 'Pending'}</td>
+                    <td>{d.escalationStatus}</td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
   );

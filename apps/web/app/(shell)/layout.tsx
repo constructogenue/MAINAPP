@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import './erp.css';
 import { redirect } from 'next/navigation';
 import { API_ROUTES } from '@cog/contracts';
 import { Empty, NotificationPanel, identifiesNobody, load, relabel } from '@cog/design-system';

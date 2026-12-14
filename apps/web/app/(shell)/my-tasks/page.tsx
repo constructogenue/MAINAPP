@@ -10,9 +10,7 @@ interface TaskRow {
   projectName: string;
   activityCode: string;
   name: string;
-  floorLocation: string;
   departmentName: string;
-  primaryEmployeeName: string;
   plannedStart: string;
   plannedFinish: string;
   forecastFinish: string;
@@ -21,12 +19,10 @@ interface TaskRow {
   isCritical: boolean;
   delayDays: number;
   blockerDepartment: string;
-  status: string;
   dprSubmittedToday: boolean;
 }
 
 interface MyTasksResponse {
-  date: string;
   today: TaskRow[];
   upcoming: TaskRow[];
   overdue: TaskRow[];
@@ -37,7 +33,7 @@ interface MyTasksResponse {
 
 export default function MyTasksPage() {
   const [data, setData] = useState<MyTasksResponse | null>(null);
-  const [bucket, setBucket] = useState<'today' | 'overdue' | 'needsDpr' | 'upcoming' | 'blocked' | 'all'>('today');
+  const [bucket, setBucket] = useState<'today' | 'overdue' | 'needsDpr' | 'upcoming' | 'blocked'>('today');
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -47,112 +43,109 @@ export default function MyTasksPage() {
       .finally(() => setLoading(false));
   }, []);
 
-  const items = data ? data[bucket] : [];
+  const items = data ? data[bucket] ?? [] : [];
 
   return (
-    <div className="space-y-6 p-6">
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-stone-200 pb-4">
+    <div className="erp-page">
+      <div className="erp-head">
         <div>
-          <h1 className="text-2xl font-semibold text-stone-900">My Tasks</h1>
-          <p className="text-sm text-stone-600">
+          <h1 className="erp-title">My Tasks</h1>
+          <p className="erp-sub">
             Schedule-driven daily workload, overdue items, DPR pending updates &amp; cross-department blockers.
           </p>
         </div>
-        <Link href="/dpr" className="rounded-md bg-stone-900 px-4 py-2 text-sm font-medium text-white">
-          Open Schedule DPR
-        </Link>
+        <div className="erp-actions">
+          <Link href="/dpr" className="erp-btn erp-btn-primary">
+            Open Schedule DPR
+          </Link>
+        </div>
       </div>
 
       {data && (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+        <div className="erp-kpis">
           {(
             [
-              ['today', 'Today', data.today.length],
-              ['overdue', 'Overdue', data.overdue.length],
-              ['needsDpr', 'DPR Due', data.needsDpr.length],
-              ['blocked', 'Blocked', data.blocked.length],
-              ['upcoming', 'Upcoming', data.upcoming.length],
+              ['today', 'Today', data.today?.length ?? 0],
+              ['overdue', 'Overdue', data.overdue?.length ?? 0],
+              ['needsDpr', 'DPR Due', data.needsDpr?.length ?? 0],
+              ['blocked', 'Blocked', data.blocked?.length ?? 0],
+              ['upcoming', 'Upcoming', data.upcoming?.length ?? 0],
             ] as const
           ).map(([key, label, count]) => (
             <button
               key={key}
               onClick={() => setBucket(key)}
-              className={`rounded-lg border p-3 text-left transition ${
-                bucket === key ? 'border-stone-900 bg-stone-900 text-white' : 'border-stone-200 bg-white text-stone-800'
-              }`}
+              className={`erp-kpi ${bucket === key ? 'active' : ''}`}
             >
-              <div className="text-xs opacity-75">{label}</div>
-              <div className="mt-1 text-2xl font-semibold">{count}</div>
+              <div className="erp-kpi-label">{label}</div>
+              <div className="erp-kpi-val">{count}</div>
             </button>
           ))}
         </div>
       )}
 
-      {loading ? (
-        <div className="text-sm text-stone-500">Loading assigned schedule activities...</div>
-      ) : items.length === 0 ? (
-        <div className="rounded-lg border border-stone-200 bg-white p-8 text-center text-sm text-stone-500">
-          No activities in this bucket.
-        </div>
-      ) : (
-        <div className="overflow-x-auto rounded-lg border border-stone-200 bg-white">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-stone-50 text-xs uppercase text-stone-500">
-              <tr>
-                <th className="px-4 py-3">Project</th>
-                <th className="px-4 py-3">Activity</th>
-                <th className="px-4 py-3">Window</th>
-                <th className="px-4 py-3">Progress (Plan / Actual)</th>
-                <th className="px-4 py-3">Delay / Blocker</th>
-                <th className="px-4 py-3">DPR</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-stone-100">
-              {items.map((t) => (
-                <tr key={t.id}>
-                  <td className="px-4 py-3">
-                    <div className="font-mono text-xs text-stone-500">{t.projectCode}</div>
-                    <div className="font-medium text-stone-900">{t.projectName}</div>
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="font-medium text-stone-900">
-                      [{t.activityCode}] {t.name}
-                    </div>
-                    <div className="text-xs text-stone-500">
-                      {t.departmentName} {t.isCritical ? '· Critical Path' : ''}
-                    </div>
-                  </td>
-                  <td className="px-4 py-3 text-xs">
-                    {t.plannedStart} → {t.plannedFinish}
-                    {t.forecastFinish > t.plannedFinish && (
-                      <div className="text-rose-700">Forecast: {t.forecastFinish}</div>
-                    )}
-                  </td>
-                  <td className="px-4 py-3">
-                    {Math.round(t.plannedProgressBp / 100)}% / {Math.round(t.actualProgressBp / 100)}%
-                  </td>
-                  <td className="px-4 py-3 text-xs">
-                    {t.delayDays > 0 ? (
-                      <span className="rounded bg-rose-50 px-2 py-0.5 text-rose-800">{t.delayDays}d delay</span>
-                    ) : (
-                      <span className="text-emerald-700">On track</span>
-                    )}
-                    {t.blockerDepartment && <div className="mt-1 text-stone-500">Blocker: {t.blockerDepartment}</div>}
-                  </td>
-                  <td className="px-4 py-3">
-                    <Link
-                      href={`/dpr?projectId=${t.projectId}`}
-                      className="rounded border border-stone-300 px-2.5 py-1 text-xs font-medium text-stone-800 hover:bg-stone-50"
-                    >
-                      {t.dprSubmittedToday ? 'Updated' : 'File DPR'}
-                    </Link>
-                  </td>
+      <div className="erp-card">
+        <div className="erp-table-wrap">
+          {loading ? (
+            <div className="erp-card-body erp-sub">Loading assigned schedule activities...</div>
+          ) : (
+            <table className="erp-table">
+              <thead>
+                <tr>
+                  <th>Project</th>
+                  <th>Activity</th>
+                  <th>Window</th>
+                  <th>Plan / Actual</th>
+                  <th>Delay / Blocker</th>
+                  <th>DPR</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {items.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} style={{ textAlign: 'center', color: 'var(--neutral-700)', padding: '24px' }}>
+                      No activities in this bucket.
+                    </td>
+                  </tr>
+                ) : (
+                  items.map((t) => (
+                    <tr key={t.id}>
+                      <td>
+                        <div className="erp-mono">{t.projectCode}</div>
+                        <strong>{t.projectName}</strong>
+                      </td>
+                      <td>
+                        <strong>[{t.activityCode}] {t.name}</strong>
+                        <div className="erp-sub">
+                          {t.departmentName} {t.isCritical ? '· Critical Path' : ''}
+                        </div>
+                      </td>
+                      <td className="erp-mono">
+                        {t.plannedStart} → {t.plannedFinish}
+                      </td>
+                      <td>
+                        {Math.round(t.plannedProgressBp / 100)}% / {Math.round(t.actualProgressBp / 100)}%
+                      </td>
+                      <td>
+                        {t.delayDays > 0 ? (
+                          <span className="erp-badge erp-badge-red">{t.delayDays}d delay</span>
+                        ) : (
+                          <span className="erp-badge erp-badge-green">On track</span>
+                        )}
+                      </td>
+                      <td>
+                        <Link href={`/dpr?projectId=${t.projectId}`} className="erp-btn erp-btn-sm">
+                          {t.dprSubmittedToday ? 'Updated' : 'File DPR'}
+                        </Link>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          )}
         </div>
-      )}
+      </div>
     </div>
   );
 }

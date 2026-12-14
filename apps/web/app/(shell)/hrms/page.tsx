@@ -13,12 +13,9 @@ interface Employee {
   employeeCode: string;
   fullName: string;
   workEmail: string;
-  phone: string;
   designation: string;
-  departmentId: string | null;
   departmentName: string | null;
   employmentStatus: string;
-  dateOfJoining: string | null;
 }
 
 interface LeaveReq {
@@ -29,14 +26,12 @@ interface LeaveReq {
   endDate: string;
   daysCount: string;
   status: string;
-  reason: string;
 }
 
 interface PerfRow {
   employeeId: string;
   employeeCode: string;
   fullName: string;
-  designation: string;
   totalAssigned: number;
   completedCount: number;
   delayedCount: number;
@@ -54,18 +49,15 @@ export default function HrmsPage() {
   const [loading, setLoading] = useState(true);
   const [msg, setMsg] = useState('');
 
-  // New employee form
   const [empCode, setEmpCode] = useState('');
   const [fullName, setFullName] = useState('');
   const [workEmail, setWorkEmail] = useState('');
   const [designation, setDesignation] = useState('');
   const [deptId, setDeptId] = useState('');
 
-  // New department
   const [deptCode, setDeptCode] = useState('');
   const [deptName, setDeptName] = useState('');
 
-  // Attendance
   const [attEmpId, setAttEmpId] = useState('');
   const [attDate, setAttDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [attStatus, setAttStatus] = useState<'present' | 'absent' | 'half_day' | 'on_leave'>('present');
@@ -116,13 +108,7 @@ export default function HrmsPage() {
     const res = await fetch('/api/erp/hrms/employees', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        employeeCode: empCode,
-        fullName,
-        workEmail,
-        designation,
-        departmentId: deptId || null,
-      }),
+      body: JSON.stringify({ employeeCode: empCode, fullName, workEmail, designation, departmentId: deptId || null }),
     });
     if (res.ok) {
       setEmpCode('');
@@ -142,9 +128,7 @@ export default function HrmsPage() {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ employeeId: attEmpId, workDate: attDate, status: attStatus }),
     });
-    if (res.ok) {
-      setMsg('Attendance recorded');
-    }
+    if (res.ok) setMsg('Attendance recorded');
   }
 
   async function handleReviewLeave(id: string, status: 'approved' | 'rejected') {
@@ -160,70 +144,63 @@ export default function HrmsPage() {
   }
 
   return (
-    <div className="space-y-6 p-6">
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-stone-200 pb-4">
+    <div className="erp-page">
+      <div className="erp-head">
         <div>
-          <h1 className="text-2xl font-semibold text-stone-900">HRMS &amp; Workforce</h1>
-          <p className="text-sm text-stone-600">
+          <h1 className="erp-title">HRMS &amp; Workforce</h1>
+          <p className="erp-sub">
             Employee master, departments, attendance, leaves, holidays &amp; operational performance.
           </p>
         </div>
-        {msg && <span className="rounded bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-800">{msg}</span>}
+        {msg && <span className="erp-badge erp-badge-green">{msg}</span>}
       </div>
 
-      <div className="flex flex-wrap gap-2">
+      <div className="erp-tabs">
         {(['employees', 'attendance', 'leaves', 'holidays', 'performance'] as const).map((t) => (
-          <button
-            key={t}
-            onClick={() => setTab(t)}
-            className={`rounded-md px-3 py-1.5 text-sm font-medium capitalize ${
-              tab === t ? 'bg-stone-900 text-white' : 'bg-stone-100 text-stone-700 hover:bg-stone-200'
-            }`}
-          >
+          <button key={t} onClick={() => setTab(t)} className={`erp-tab ${tab === t ? 'active' : ''}`}>
             {t}
           </button>
         ))}
       </div>
 
       {loading ? (
-        <div className="text-sm text-stone-500">Loading HRMS data...</div>
+        <div className="erp-sub">Loading HRMS data...</div>
       ) : (
         <>
           {tab === 'employees' && (
-            <div className="grid gap-6 lg:grid-cols-3">
-              <div className="space-y-6 lg:col-span-2">
-                <div className="overflow-x-auto rounded-lg border border-stone-200 bg-white">
-                  <table className="w-full text-left text-sm">
-                    <thead className="bg-stone-50 text-xs uppercase text-stone-500">
+            <div className="erp-grid-2">
+              <div className="erp-card">
+                <div className="erp-card-head">Employees ({employees.length})</div>
+                <div className="erp-table-wrap">
+                  <table className="erp-table">
+                    <thead>
                       <tr>
-                        <th className="px-4 py-3">Code</th>
-                        <th className="px-4 py-3">Name</th>
-                        <th className="px-4 py-3">Designation</th>
-                        <th className="px-4 py-3">Department</th>
-                        <th className="px-4 py-3">Status</th>
+                        <th>Code</th>
+                        <th>Name</th>
+                        <th>Designation</th>
+                        <th>Department</th>
+                        <th>Status</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-stone-100">
+                    <tbody>
                       {employees.length === 0 ? (
                         <tr>
-                          <td colSpan={5} className="px-4 py-6 text-center text-stone-500">
+                          <td colSpan={5} style={{ textAlign: 'center', color: 'var(--neutral-700)', padding: '24px' }}>
                             No employees onboarded yet.
                           </td>
                         </tr>
                       ) : (
                         employees.map((emp) => (
                           <tr key={emp.id}>
-                            <td className="px-4 py-3 font-mono text-xs">{emp.employeeCode}</td>
-                            <td className="px-4 py-3 font-medium text-stone-900">
-                              {emp.fullName}
-                              <div className="text-xs font-normal text-stone-500">{emp.workEmail}</div>
+                            <td className="erp-mono">{emp.employeeCode}</td>
+                            <td>
+                              <strong>{emp.fullName}</strong>
+                              <div className="erp-sub">{emp.workEmail}</div>
                             </td>
-                            <td className="px-4 py-3 text-stone-700">{emp.designation || '—'}</td>
-                            <td className="px-4 py-3 text-stone-700">{emp.departmentName || '—'}</td>
-                            <td className="px-4 py-3">
-                              <span className="rounded bg-stone-100 px-2 py-0.5 text-xs capitalize text-stone-800">
-                                {emp.employmentStatus}
-                              </span>
+                            <td>{emp.designation || '—'}</td>
+                            <td>{emp.departmentName || '—'}</td>
+                            <td>
+                              <span className="erp-badge erp-badge-gray">{emp.employmentStatus}</span>
                             </td>
                           </tr>
                         ))
@@ -233,163 +210,108 @@ export default function HrmsPage() {
                 </div>
               </div>
 
-              <div className="space-y-6">
-                <form onSubmit={handleAddEmployee} className="space-y-3 rounded-lg border border-stone-200 bg-white p-4">
-                  <h2 className="text-sm font-semibold text-stone-900">Onboard Employee</h2>
-                  <input
-                    required
-                    placeholder="Employee Code (e.g. EMP-001)"
-                    value={empCode}
-                    onChange={(e) => setEmpCode(e.target.value)}
-                    className="w-full rounded border border-stone-300 px-3 py-1.5 text-sm"
-                  />
-                  <input
-                    required
-                    placeholder="Full Name"
-                    value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
-                    className="w-full rounded border border-stone-300 px-3 py-1.5 text-sm"
-                  />
-                  <input
-                    type="email"
-                    placeholder="Work Email"
-                    value={workEmail}
-                    onChange={(e) => setWorkEmail(e.target.value)}
-                    className="w-full rounded border border-stone-300 px-3 py-1.5 text-sm"
-                  />
-                  <input
-                    placeholder="Designation (e.g. Site Engineer)"
-                    value={designation}
-                    onChange={(e) => setDesignation(e.target.value)}
-                    className="w-full rounded border border-stone-300 px-3 py-1.5 text-sm"
-                  />
-                  <select
-                    value={deptId}
-                    onChange={(e) => setDeptId(e.target.value)}
-                    className="w-full rounded border border-stone-300 px-3 py-1.5 text-sm"
-                  >
-                    <option value="">Select Department</option>
-                    {departments.map((d) => (
-                      <option key={d.id} value={d.id}>
-                        {d.name}
-                      </option>
-                    ))}
-                  </select>
-                  <button type="submit" className="w-full rounded bg-stone-900 px-3 py-2 text-sm font-medium text-white">
-                    Add Employee
-                  </button>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                <form onSubmit={handleAddEmployee} className="erp-card">
+                  <div className="erp-card-head">Onboard Employee</div>
+                  <div className="erp-card-body erp-form">
+                    <input required placeholder="Employee Code (e.g. EMP-001)" value={empCode} onChange={(e) => setEmpCode(e.target.value)} className="erp-input" />
+                    <input required placeholder="Full Name" value={fullName} onChange={(e) => setFullName(e.target.value)} className="erp-input" />
+                    <input type="email" placeholder="Work Email" value={workEmail} onChange={(e) => setWorkEmail(e.target.value)} className="erp-input" />
+                    <input placeholder="Designation (e.g. Site Engineer)" value={designation} onChange={(e) => setDesignation(e.target.value)} className="erp-input" />
+                    <select value={deptId} onChange={(e) => setDeptId(e.target.value)} className="erp-select">
+                      <option value="">Select Department</option>
+                      {departments.map((d) => (
+                        <option key={d.id} value={d.id}>
+                          {d.name}
+                        </option>
+                      ))}
+                    </select>
+                    <button type="submit" className="erp-btn erp-btn-primary">
+                      Add Employee
+                    </button>
+                  </div>
                 </form>
 
-                <form onSubmit={handleAddDepartment} className="space-y-3 rounded-lg border border-stone-200 bg-white p-4">
-                  <h2 className="text-sm font-semibold text-stone-900">Create Department</h2>
-                  <input
-                    required
-                    placeholder="Code (e.g. MEP)"
-                    value={deptCode}
-                    onChange={(e) => setDeptCode(e.target.value)}
-                    className="w-full rounded border border-stone-300 px-3 py-1.5 text-sm"
-                  />
-                  <input
-                    required
-                    placeholder="Department Name"
-                    value={deptName}
-                    onChange={(e) => setDeptName(e.target.value)}
-                    className="w-full rounded border border-stone-300 px-3 py-1.5 text-sm"
-                  />
-                  <button type="submit" className="w-full rounded border border-stone-300 px-3 py-1.5 text-sm font-medium text-stone-800">
-                    Add Department
-                  </button>
+                <form onSubmit={handleAddDepartment} className="erp-card">
+                  <div className="erp-card-head">Create Department</div>
+                  <div className="erp-card-body erp-form">
+                    <input required placeholder="Code (e.g. MEP)" value={deptCode} onChange={(e) => setDeptCode(e.target.value)} className="erp-input" />
+                    <input required placeholder="Department Name" value={deptName} onChange={(e) => setDeptName(e.target.value)} className="erp-input" />
+                    <button type="submit" className="erp-btn">
+                      Add Department
+                    </button>
+                  </div>
                 </form>
               </div>
             </div>
           )}
 
           {tab === 'attendance' && (
-            <form onSubmit={handleMarkAttendance} className="max-w-lg space-y-3 rounded-lg border border-stone-200 bg-white p-4">
-              <h2 className="text-sm font-semibold text-stone-900">Mark Daily Attendance</h2>
-              <select
-                required
-                value={attEmpId}
-                onChange={(e) => setAttEmpId(e.target.value)}
-                className="w-full rounded border border-stone-300 px-3 py-1.5 text-sm"
-              >
-                <option value="">Select Employee</option>
-                {employees.map((e) => (
-                  <option key={e.id} value={e.id}>
-                    {e.employeeCode} — {e.fullName}
-                  </option>
-                ))}
-              </select>
-              <input
-                type="date"
-                value={attDate}
-                onChange={(e) => setAttDate(e.target.value)}
-                className="w-full rounded border border-stone-300 px-3 py-1.5 text-sm"
-              />
-              <select
-                value={attStatus}
-                onChange={(e) => setAttStatus(e.target.value as typeof attStatus)}
-                className="w-full rounded border border-stone-300 px-3 py-1.5 text-sm"
-              >
-                <option value="present">Present</option>
-                <option value="half_day">Half Day</option>
-                <option value="absent">Absent</option>
-                <option value="on_leave">On Leave</option>
-              </select>
-              <button type="submit" className="rounded bg-stone-900 px-4 py-2 text-sm font-medium text-white">
-                Save Attendance
-              </button>
+            <form onSubmit={handleMarkAttendance} className="erp-card" style={{ maxWidth: '480px' }}>
+              <div className="erp-card-head">Mark Daily Attendance</div>
+              <div className="erp-card-body erp-form">
+                <select required value={attEmpId} onChange={(e) => setAttEmpId(e.target.value)} className="erp-select">
+                  <option value="">Select Employee</option>
+                  {employees.map((e) => (
+                    <option key={e.id} value={e.id}>
+                      {e.employeeCode} — {e.fullName}
+                    </option>
+                  ))}
+                </select>
+                <input type="date" value={attDate} onChange={(e) => setAttDate(e.target.value)} className="erp-input" />
+                <select value={attStatus} onChange={(e) => setAttStatus(e.target.value as typeof attStatus)} className="erp-select">
+                  <option value="present">Present</option>
+                  <option value="half_day">Half Day</option>
+                  <option value="absent">Absent</option>
+                  <option value="on_leave">On Leave</option>
+                </select>
+                <button type="submit" className="erp-btn erp-btn-primary">
+                  Save Attendance
+                </button>
+              </div>
             </form>
           )}
 
           {tab === 'leaves' && (
-            <div className="space-y-4">
-              <div className="text-xs text-stone-500">Configured Leave Types: {leaveTypes.length}</div>
-              <div className="overflow-x-auto rounded-lg border border-stone-200 bg-white">
-                <table className="w-full text-left text-sm">
-                  <thead className="bg-stone-50 text-xs uppercase text-stone-500">
+            <div className="erp-card">
+              <div className="erp-card-head">Leave Requests (Types configured: {leaveTypes.length})</div>
+              <div className="erp-table-wrap">
+                <table className="erp-table">
+                  <thead>
                     <tr>
-                      <th className="px-4 py-3">Employee</th>
-                      <th className="px-4 py-3">Type</th>
-                      <th className="px-4 py-3">Dates</th>
-                      <th className="px-4 py-3">Days</th>
-                      <th className="px-4 py-3">Status</th>
-                      <th className="px-4 py-3">Actions</th>
+                      <th>Employee</th>
+                      <th>Type</th>
+                      <th>Dates</th>
+                      <th>Days</th>
+                      <th>Status</th>
+                      <th>Actions</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-stone-100">
+                  <tbody>
                     {leaves.length === 0 ? (
                       <tr>
-                        <td colSpan={6} className="px-4 py-6 text-center text-stone-500">
+                        <td colSpan={6} style={{ textAlign: 'center', color: 'var(--neutral-700)', padding: '24px' }}>
                           No leave requests recorded.
                         </td>
                       </tr>
                     ) : (
                       leaves.map((l) => (
                         <tr key={l.id}>
-                          <td className="px-4 py-3 font-medium">{l.employeeName}</td>
-                          <td className="px-4 py-3">{l.leaveTypeName}</td>
-                          <td className="px-4 py-3 text-xs">
-                            {l.startDate} → {l.endDate}
-                          </td>
-                          <td className="px-4 py-3">{l.daysCount}</td>
-                          <td className="px-4 py-3 capitalize">{l.status}</td>
-                          <td className="px-4 py-3 space-x-2">
+                          <td><strong>{l.employeeName}</strong></td>
+                          <td>{l.leaveTypeName}</td>
+                          <td className="erp-mono">{l.startDate} → {l.endDate}</td>
+                          <td>{l.daysCount}</td>
+                          <td><span className="erp-badge erp-badge-gray">{l.status}</span></td>
+                          <td>
                             {l.status === 'pending' && (
-                              <>
-                                <button
-                                  onClick={() => handleReviewLeave(l.id, 'approved')}
-                                  className="rounded bg-emerald-700 px-2 py-1 text-xs text-white"
-                                >
+                              <div className="erp-actions">
+                                <button onClick={() => handleReviewLeave(l.id, 'approved')} className="erp-btn erp-btn-sm erp-btn-success">
                                   Approve
                                 </button>
-                                <button
-                                  onClick={() => handleReviewLeave(l.id, 'rejected')}
-                                  className="rounded bg-rose-700 px-2 py-1 text-xs text-white"
-                                >
+                                <button onClick={() => handleReviewLeave(l.id, 'rejected')} className="erp-btn erp-btn-sm erp-btn-danger">
                                   Reject
                                 </button>
-                              </>
+                              </div>
                             )}
                           </td>
                         </tr>
@@ -402,49 +324,56 @@ export default function HrmsPage() {
           )}
 
           {tab === 'holidays' && (
-            <div className="rounded-lg border border-stone-200 bg-white p-4">
-              <h2 className="mb-3 text-sm font-semibold">Holiday Calendar</h2>
-              {holidays.length === 0 ? (
-                <p className="text-sm text-stone-500">No holidays configured yet.</p>
-              ) : (
-                <ul className="divide-y divide-stone-100 text-sm">
-                  {holidays.map((h) => (
-                    <li key={h.id} className="flex justify-between py-2">
-                      <span className="font-medium">{h.name}</span>
-                      <span className="font-mono text-xs text-stone-500">{h.holidayDate}</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
+            <div className="erp-card">
+              <div className="erp-card-head">Holiday Calendar</div>
+              <div className="erp-card-body">
+                {holidays.length === 0 ? (
+                  <div className="erp-sub">No holidays configured yet.</div>
+                ) : (
+                  <table className="erp-table">
+                    <tbody>
+                      {holidays.map((h) => (
+                        <tr key={h.id}>
+                          <td><strong>{h.name}</strong></td>
+                          <td className="erp-mono" style={{ textAlign: 'right' }}>{h.holidayDate}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </div>
             </div>
           )}
 
           {tab === 'performance' && (
-            <div className="overflow-x-auto rounded-lg border border-stone-200 bg-white">
-              <table className="w-full text-left text-sm">
-                <thead className="bg-stone-50 text-xs uppercase text-stone-500">
-                  <tr>
-                    <th className="px-4 py-3">Employee</th>
-                    <th className="px-4 py-3">Assigned Activities</th>
-                    <th className="px-4 py-3">Completed</th>
-                    <th className="px-4 py-3">Delayed</th>
-                    <th className="px-4 py-3">Avg Progress</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-stone-100">
-                  {performance.map((p) => (
-                    <tr key={p.employeeId}>
-                      <td className="px-4 py-3 font-medium">
-                        {p.fullName} <span className="text-xs text-stone-500">({p.employeeCode})</span>
-                      </td>
-                      <td className="px-4 py-3">{p.totalAssigned}</td>
-                      <td className="px-4 py-3 text-emerald-700">{p.completedCount}</td>
-                      <td className="px-4 py-3 text-rose-700">{p.delayedCount}</td>
-                      <td className="px-4 py-3">{p.avgProgressPct ?? 0}%</td>
+            <div className="erp-card">
+              <div className="erp-card-head">Operational Performance Summary</div>
+              <div className="erp-table-wrap">
+                <table className="erp-table">
+                  <thead>
+                    <tr>
+                      <th>Employee</th>
+                      <th>Assigned</th>
+                      <th>Completed</th>
+                      <th>Delayed</th>
+                      <th>Avg Progress</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {performance.map((p) => (
+                      <tr key={p.employeeId}>
+                        <td>
+                          <strong>{p.fullName}</strong> <span className="erp-mono">({p.employeeCode})</span>
+                        </td>
+                        <td>{p.totalAssigned}</td>
+                        <td style={{ color: '#166534' }}>{p.completedCount}</td>
+                        <td style={{ color: '#b91c1c' }}>{p.delayedCount}</td>
+                        <td>{p.avgProgressPct ?? 0}%</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
           )}
         </>
