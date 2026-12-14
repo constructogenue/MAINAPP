@@ -588,7 +588,22 @@ export function purchaseOrderRoutes(catalogue: PurchaseOrderPorts): Hono {
       );
     }
 
-    await tx.query(`DELETE FROM procurement.po_lines WHERE purchase_order_id = $1`, [id]);
+    const retentions = await tx.query(
+      `SELECT 1 FROM procurement.retention_holdings WHERE purchase_order_id = $1 LIMIT 1`,
+      [id],
+    );
+    if (retentions.length > 0) {
+      return c.json(
+        {
+          code: 'CONFLICT',
+          message: 'Cannot delete this Purchase Order because retention holdings exist against it. Cancel it instead.',
+          requestId: requestId(c),
+        },
+        409,
+      );
+    }
+
+    await tx.query(`DELETE FROM procurement.purchase_order_lines WHERE purchase_order_id = $1`, [id]);
     await tx.query(`DELETE FROM procurement.purchase_orders WHERE id = $1`, [id]);
     return c.json({ deleted: true, id });
   });
