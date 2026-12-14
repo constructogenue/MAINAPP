@@ -21,7 +21,7 @@ import {
 import { apiAsCaller } from '../../../../lib/api';
 import { drawSteps } from '../../../../lib/approval-steps';
 import { DecisionPane } from '../../approvals/forms';
-import { cancelOrder, deleteOrder, sendOrderForApproval } from '../actions';
+import { cancelOrder, deleteOrder, duplicateOrder, sendOrderForApproval } from '../actions';
 import { EditOrderLinesButton, RenameOrderForm } from '../forms';
 import { namesFor } from '../../../../lib/names';
 import { NoteOpened } from '../../../_components/note-opened';
@@ -262,6 +262,14 @@ export async function OrderView({ id, pdf, projectId }: { id: string; pdf: strin
                     title: `Cancel ${order.number}?`,
                     body: 'A cancelled order cannot be reopened or billed against.',
                   }}
+                />
+              ) : null}
+              {mayRename ? (
+                <ActionButton
+                  action={duplicateOrder.bind(null, order.id, listHref)}
+                  label="Duplicate PO"
+                  pendingLabel="Duplicating…"
+                  className="btn"
                 />
               ) : null}
               {mayRename && order.billed === '0' ? (

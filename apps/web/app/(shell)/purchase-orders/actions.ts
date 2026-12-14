@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation';
 import { API_ROUTES, type PurchaseOrderLineInput } from '@cog/contracts';
 import {
   MoneyInputError,
+  formatQuantity,
   parsePercentToBasisPoints,
   parseQuantityToParts,
   parseRupeesToWire,
@@ -280,4 +281,42 @@ export async function deleteOrder(id: string, listHref: string, _previous: Actio
   revalidatePath('/');
   revalidatePath(listHref);
   redirect(listHref);
+}
+
+/** Duplicate an existing PO (vendor, project, and all line items) as a new Draft PO and open it. */
+export async function duplicateOrder(id: string, listHref: string, _previous: ActionState, form: FormData): Promise<ActionState> {
+  const client = await apiAsCaller();
+  const [poRes, linesRes] = await Promise.all([
+    load(client, API_ROUTES.getPurchaseOrder, { params: { id } }),
+    load(client, API_ROUTES.purchaseOrderLines, { params: { id } }),
+  ]);
+  if (poRes.kind !== 'ok') return refused(poRes);
+  if (linesRes.kind !== 'ok') return refused(linesRes);
+
+  const po = poRes.data;
+  const lines: PurchaseOrderLineInput[] = linesRes.data.items.map((l) => ({
+    description: l.description,
+    hsnSac: l.hsnSac ?? '',
+    ...parseQuantityToParts(formatQuantity(l.quantityMicros), 'Line quantity'),
+    ...(l.uom ? { uom: l.uom } : {}),
+    ...(l.tradeCode ? { tradeCode: l.tradeCode } : {}),
+    unitRate: l.unitRate,
+    gstRate: l.gstRate,
+  }));
+  if (lines.length === 0) return failed('This order has no lines to duplicate.');
+
+  const created = await load(client, API_ROUTES.createPurchaseOrder, {
+    idempotencyKey: idempotencyKeyFrom(form),
+    body: {
+      vendorId: po.vendorId,
+      lines,
+      ...(po.projectId ? { projectId: po.projectId } : {}),
+    },
+  });
+  if (created.kind !== 'ok') return refused(created);
+
+  revalidatePath('/purchase-orders');
+  revalidatePath('/');
+  revalidatePath(listHref);
+  redirect(`${listHref}/${created.data.id}`);
 }

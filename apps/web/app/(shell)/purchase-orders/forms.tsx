@@ -193,6 +193,8 @@ export function NewOrderForm({
             <option value="45 days net credit" />
           </datalist>
         </div>
+        <Field name="expectedDeliveryDate" label="Expected delivery date" type="date" />
+        <Field name="referenceNumber" label="Reference / Quote #" placeholder="Vendor quote or RFQ ref" />
       </div>
 
       <div className="row">
@@ -352,19 +354,19 @@ export function NewOrderForm({
       {totals === null ? null : (
         <div className="panel">
           <header>
-            <h2>Server-computed totals</h2>
+            <h2>Order Summary (Zoho-style Totals)</h2>
           </header>
           <div className="card-b">
             <dl className="kv">
-              <dt>Taxable</dt>
+              <dt>Taxable Subtotal</dt>
               <dd className="num">{formatIndianRupees(totals.taxable)}</dd>
-              <dt>GST</dt>
+              <dt>Total GST</dt>
               <dd className="num">{formatIndianRupees(totals.gst)}</dd>
-              <dt>Gross</dt>
-              <dd className="num">{formatIndianRupees(totals.gross)}</dd>
+              <dt><strong>Grand Total</strong></dt>
+              <dd className="num"><strong>{formatIndianRupees(totals.gross)}</strong></dd>
             </dl>
             <p className="muted u-mb0">
-              Gross is taxable value plus GST. TDS is deducted at payment time, not subtracted from the PO gross value.
+              Grand Total is Taxable Subtotal plus GST. TDS is deducted at payment time, not subtracted from the PO value.
             </p>
           </div>
         </div>
