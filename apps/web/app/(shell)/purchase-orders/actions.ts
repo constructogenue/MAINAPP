@@ -154,6 +154,31 @@ export async function createOrder(_previous: PricedState, form: FormData): Promi
   });
   if (result.kind !== 'ok') return { ...refused(result), totals: null };
 
+  const paymentTerms = optionalText(form, 'paymentTerms');
+  const generalTerms = optionalText(form, 'termsNotes');
+  const expectedDeliveryDate = optionalText(form, 'expectedDeliveryDate');
+  const referenceNumber = optionalText(form, 'referenceNumber');
+  if (paymentTerms || generalTerms || expectedDeliveryDate || referenceNumber) {
+    const credential = await currentCredential();
+    if (credential) {
+      await fetch(`${apiBaseUrl()}/api/v1/purchase-orders/${result.data.id}/terms`, {
+        method: 'PATCH',
+        headers: {
+          ...(await thisBrowser()),
+          authorization: `Bearer ${credential}`,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({
+          ...(paymentTerms !== undefined ? { paymentTerms } : {}),
+          ...(generalTerms !== undefined ? { generalTerms } : {}),
+          ...(expectedDeliveryDate !== undefined ? { expectedDeliveryDate } : {}),
+          ...(referenceNumber !== undefined ? { referenceNumber } : {}),
+        }),
+        cache: 'no-store',
+      }).catch(() => {});
+    }
+  }
+
   revalidatePath('/purchase-orders');
   revalidatePath('/');
   return {

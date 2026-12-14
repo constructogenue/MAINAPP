@@ -252,6 +252,8 @@ export const ROUTE_GRANTS: Readonly<Record<string, RouteGrant>> = {
   [`POST ${V}/purchase-orders/:id/document`]: m('purchase_orders', "prepare an order's document"),
   [`GET ${V}/purchase-orders/:id/lines`]: m('purchase_orders', "see an order's lines"),
   [`PATCH ${V}/purchase-orders/:id/number`]: ma('purchase_orders', 'create_po', 'renumber purchase orders'),
+  [`GET ${V}/purchase-orders/:id/terms`]: m('purchase_orders', 'see purchase order terms'),
+  [`PATCH ${V}/purchase-orders/:id/terms`]: ma('purchase_orders', 'create_po', 'edit purchase order terms'),
   [`POST ${V}/purchase-orders/:id/submit`]: ma('purchase_orders', 'create_po', 'send purchase orders for approval'),
   [`POST ${V}/purchase-orders/:id/cancel`]: ma('purchase_orders', 'create_po', 'cancel purchase orders'),
   [`POST ${V}/purchase-orders/from-boq`]: ma('purchase_orders', 'create_po', 'raise purchase orders'),

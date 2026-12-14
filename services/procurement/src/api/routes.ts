@@ -552,6 +552,59 @@ export function purchaseOrderRoutes(catalogue: PurchaseOrderPorts): Hono {
     return c.json(toWriteResponse(result));
   });
 
+  app.get('/:id/terms', async (c) => {
+    const id = c.req.param('id');
+    if (!z.uuid().safeParse(id).success) return notFound(c);
+    const rows = await txOf(c).query(
+      `SELECT payment_terms AS "paymentTerms",
+              general_terms AS "generalTerms",
+              expected_delivery_date::text AS "expectedDeliveryDate",
+              reference_number AS "referenceNumber"
+         FROM procurement.purchase_orders
+        WHERE id = $1`,
+      [id],
+    );
+    if (rows.length === 0) return notFound(c);
+    return c.json(rows[0]);
+  });
+
+  app.patch('/:id/terms', async (c) => {
+    const id = c.req.param('id');
+    if (!z.uuid().safeParse(id).success) return notFound(c);
+    const body = z
+      .object({
+        paymentTerms: z.string().max(500).optional(),
+        generalTerms: z.string().max(4000).optional(),
+        expectedDeliveryDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+        referenceNumber: z.string().max(120).optional(),
+      })
+      .parse(await c.req.json());
+
+    const rows = await txOf(c).query(
+      `UPDATE procurement.purchase_orders
+          SET payment_terms = COALESCE($2, payment_terms),
+              general_terms = COALESCE($3, general_terms),
+              expected_delivery_date = CASE WHEN $4::boolean THEN $5::date ELSE expected_delivery_date END,
+              reference_number = COALESCE($6, reference_number),
+              updated_at = now()
+        WHERE id = $1
+        RETURNING payment_terms AS "paymentTerms",
+                  general_terms AS "generalTerms",
+                  expected_delivery_date::text AS "expectedDeliveryDate",
+                  reference_number AS "referenceNumber"`,
+      [
+        id,
+        body.paymentTerms ?? null,
+        body.generalTerms ?? null,
+        body.expectedDeliveryDate !== undefined,
+        body.expectedDeliveryDate ?? null,
+        body.referenceNumber ?? null,
+      ],
+    );
+    if (rows.length === 0) return notFound(c);
+    return c.json(rows[0]);
+  });
+
   app.post('/:id/cancel', async (c) => {
     const id = c.req.param('id');
     if (!z.uuid().safeParse(id).success) return notFound(c);

@@ -298,6 +298,8 @@ export const ROUTE_PROJECTS: Readonly<Record<string, ProjectShape>> = {
   [`POST ${V}/purchase-orders/:id/document`]: rec('id', procurementRecord('purchaseOrder')),
   [`GET ${V}/purchase-orders/:id/lines`]: rec('id', procurementRecord('purchaseOrder')),
   [`PATCH ${V}/purchase-orders/:id/number`]: rec('id', procurementRecord('purchaseOrder')),
+  [`GET ${V}/purchase-orders/:id/terms`]: rec('id', procurementRecord('purchaseOrder')),
+  [`PATCH ${V}/purchase-orders/:id/terms`]: rec('id', procurementRecord('purchaseOrder')),
   [`POST ${V}/purchase-orders/:id/submit`]: rec('id', procurementRecord('purchaseOrder')),
   [`POST ${V}/purchase-orders/:id/cancel`]: rec('id', procurementRecord('purchaseOrder')),
   [`POST ${V}/purchase-orders/from-boq`]: BODY,

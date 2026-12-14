@@ -28,6 +28,7 @@ import { NoteOpened } from '../../../_components/note-opened';
 import { orderStateLabel, orderStateTone } from '../status';
 import { ProjectPageHeader } from '../../projects/[projectId]/header';
 import { DownloadPdf } from './download-pdf';
+import { PoTermsEditor } from './po-terms-editor';
 import { vendorAnswer } from '../../../../lib/vendor-answer';
 import { everyRow } from '../../../../lib/export';
 import { RecordDiscussion } from '../../../_components/record-discussion';
@@ -424,6 +425,8 @@ export async function OrderView({ id, pdf, projectId }: { id: string; pdf: strin
       </Section>
 
       {pdfSaid === undefined ? null : <Notice tone="warn" title={pdfSaid}>Nothing else has changed on this order.</Notice>}
+
+      <PoTermsEditor orderId={order.id} canEdit={mayRename && order.state !== 'cancelled'} />
 
       {mayRename ? (
         <Section title="Number" sub="rename this order">
