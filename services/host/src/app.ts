@@ -571,6 +571,8 @@ export function createApp(options: AppOptions): Hono {
   internal.use('/projects/:projectId/boq/:itemId', askWhenBoqWaits());
   // the move to handed over is the handover while the tenant has Handover on (RPT-D-22)
   // and the BOQ read says what each line has on order, which procurement holds (J-04)
+  internal.route('/projects', commandCentreRoutes());
+  internal.route('/projects', scheduleRoutes());
   internal.route(
     '/projects',
     projectRoutes({
@@ -579,8 +581,6 @@ export function createApp(options: AppOptions): Hono {
       allocateNumber: async (tx, ctx, kind) => (await allocateNumber(tx, ctx, kind)).number,
     }),
   );
-  internal.route('/projects', scheduleRoutes());
-  internal.route('/projects', commandCentreRoutes());
   internal.route(
     '/clients',
     clientRoutes({

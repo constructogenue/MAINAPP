@@ -69,11 +69,22 @@ const HEALTH_BADGE: Record<string, string> = {
 
 export default function CommandCentrePage() {
   const [data, setData] = useState<CommandCentreData | null>(null);
+  const [error, setError] = useState('');
   const [sweepMsg, setSweepMsg] = useState('');
 
   async function load() {
-    const res = await fetch('/api/erp/projects/command-centre').then((r) => r.json());
-    setData(res);
+    setError('');
+    try {
+      const r = await fetch('/api/erp/projects/command-centre');
+      const res = await r.json();
+      if (!r.ok || !res?.summary) {
+        setError(res?.message || res?.error || `Failed to load Command Centre (${r.status})`);
+        return;
+      }
+      setData(res);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Network error loading Command Centre');
+    }
   }
 
   useEffect(() => {
@@ -84,6 +95,16 @@ export default function CommandCentrePage() {
     const res = await fetch('/api/erp/workflow/escalations/sweep', { method: 'POST' });
     const out = await res.json();
     setSweepMsg(`Escalation sweep complete: scanned ${out.scanned ?? 0} delayed activities, dispatched ${out.sent ?? 0} alerts.`);
+  }
+
+  if (error) {
+    return (
+      <div className="p-6">
+        <div className="rounded-lg border border-rose-200 bg-rose-50 p-4 text-sm text-rose-900">
+          {error}
+        </div>
+      </div>
+    );
   }
 
   if (!data) {
