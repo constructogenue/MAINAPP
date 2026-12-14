@@ -408,4 +408,60 @@ export const ROUTE_GRANTS: Readonly<Record<string, RouteGrant>> = {
   [`POST ${V}/workflow/tasks`]: m('dashboard', 'create tasks'),
   [`DELETE ${V}/workflow/tasks/:taskId`]: m('dashboard', 'delete tasks'),
   [`PATCH ${V}/workflow/tasks/:taskId`]: m('dashboard', 'change tasks'),
+
+  // ── hrms ──
+  [`GET ${V}/hrms/departments`]: m('projects', 'see departments'),
+  [`POST ${V}/hrms/departments`]: m('projects', 'manage departments'),
+  [`GET ${V}/hrms/employees`]: m('projects', 'see employees'),
+  [`POST ${V}/hrms/employees`]: m('projects', 'manage employees'),
+  [`POST ${V}/hrms/employees/:id/separate`]: m('projects', 'separate employees'),
+  [`GET ${V}/hrms/employees/:id/availability`]: m('projects', 'check employee availability'),
+  [`GET ${V}/hrms/holidays`]: m('projects', 'see holidays'),
+  [`POST ${V}/hrms/holidays`]: m('projects', 'manage holidays'),
+  [`GET ${V}/hrms/leave-types`]: m('projects', 'see leave types'),
+  [`POST ${V}/hrms/leave-types`]: m('projects', 'manage leave types'),
+  [`GET ${V}/hrms/leaves`]: m('projects', 'see leave requests'),
+  [`POST ${V}/hrms/leaves`]: m('projects', 'apply for leave'),
+  [`POST ${V}/hrms/leaves/:id/review`]: m('projects', 'review leave requests'),
+  [`GET ${V}/hrms/attendance`]: m('projects', 'see attendance'),
+  [`POST ${V}/hrms/attendance`]: m('projects', 'mark attendance'),
+  [`GET ${V}/hrms/expenses`]: m('projects', 'see expense claims'),
+  [`POST ${V}/hrms/expenses`]: m('projects', 'submit expense claims'),
+  [`GET ${V}/hrms/performance`]: m('projects', 'see employee performance'),
+
+  // ── command centre & scheduling ──
+  [`GET ${V}/projects/command-centre`]: m('projects', 'view the management command centre'),
+  [`GET ${V}/projects/templates/commercial-interior`]: m('projects', 'view schedule templates'),
+  [`GET ${V}/projects/:projectId/schedule`]: m('projects', 'view project schedule'),
+  [`POST ${V}/projects/:projectId/schedule/apply-template`]: m('projects', 'edit project schedule'),
+  [`POST ${V}/projects/:projectId/wbs`]: m('projects', 'edit project WBS'),
+  [`POST ${V}/projects/:projectId/schedule/activities`]: m('projects', 'edit project schedule'),
+  [`PATCH ${V}/projects/:projectId/schedule/activities/:activityId`]: m('projects', 'edit project schedule'),
+  [`POST ${V}/projects/:projectId/schedule/dependencies`]: m('projects', 'edit project schedule'),
+  [`DELETE ${V}/projects/:projectId/schedule/dependencies/:depId`]: m('projects', 'edit project schedule'),
+  [`POST ${V}/projects/:projectId/schedule/baselines`]: m('projects', 'freeze schedule baseline'),
+  [`POST ${V}/projects/:projectId/schedule/recalculate`]: m('projects', 'recalculate project schedule'),
+  [`GET ${V}/projects/:projectId/reports/progress`]: m('projects', 'view project progress reports'),
+
+  // ── schedule-driven DPR & my tasks ──
+  [`GET ${V}/siteops/my-tasks`]: m('operations', 'view assigned tasks'),
+  [`GET ${V}/siteops/dpr-sheet`]: m('operations', 'view DPR sheet'),
+  [`GET ${V}/siteops/dpr-submissions`]: m('operations', 'view DPR submissions'),
+  [`POST ${V}/siteops/dpr-submissions`]: m('operations', 'submit schedule DPR'),
+  [`POST ${V}/siteops/dpr-submissions/:id/review`]: m('operations', 'review schedule DPR'),
+  [`GET ${V}/siteops/recovery-plans`]: m('operations', 'view delay recovery plans'),
+  [`POST ${V}/siteops/recovery-plans`]: m('operations', 'submit delay recovery plan'),
+
+  // ── escalations & report distributions ──
+  [`GET ${V}/workflow/escalations/rules`]: m('projects', 'view escalation rules'),
+  [`PUT ${V}/workflow/escalations/rules`]: a('manage_settings', 'configure escalation rules'),
+  [`POST ${V}/workflow/escalations/sweep`]: m('projects', 'run escalation sweep'),
+  [`GET ${V}/workflow/notifications/deliveries`]: open(SELF),
+  [`GET ${V}/workflow/report-distributions`]: m('projects', 'view report distributions'),
+  [`POST ${V}/workflow/report-distributions`]: m('projects', 'configure report distributions'),
+
+  // ── invoice ocr ──
+  [`GET ${V}/finance/ocr-invoices`]: m('payments', 'view OCR invoice queue'),
+  [`POST ${V}/finance/ocr-invoices`]: m('payments', 'upload OCR invoice'),
+  [`POST ${V}/finance/ocr-invoices/:id/review`]: m('payments', 'review OCR invoice'),
 };

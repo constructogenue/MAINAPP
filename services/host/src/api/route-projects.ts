@@ -455,4 +455,60 @@ export const ROUTE_PROJECTS: Readonly<Record<string, ProjectShape>> = {
   [`POST ${V}/workflow/tasks`]: BODY,
   [`DELETE ${V}/workflow/tasks/:taskId`]: rec('taskId', workflowRecord('task'), 'anyone'),
   [`PATCH ${V}/workflow/tasks/:taskId`]: rec('taskId', workflowRecord('task'), 'anyone'),
+
+  // ── hrms ──
+  [`GET ${V}/hrms/departments`]: firm('HRMS departments'),
+  [`POST ${V}/hrms/departments`]: firm('HRMS departments'),
+  [`GET ${V}/hrms/employees`]: firm('HRMS employees'),
+  [`POST ${V}/hrms/employees`]: firm('HRMS employees'),
+  [`POST ${V}/hrms/employees/:id/separate`]: firm('HRMS employees'),
+  [`GET ${V}/hrms/employees/:id/availability`]: firm('HRMS employee availability'),
+  [`GET ${V}/hrms/holidays`]: firm('HRMS holiday calendar'),
+  [`POST ${V}/hrms/holidays`]: firm('HRMS holiday calendar'),
+  [`GET ${V}/hrms/leave-types`]: firm('HRMS leave types'),
+  [`POST ${V}/hrms/leave-types`]: firm('HRMS leave types'),
+  [`GET ${V}/hrms/leaves`]: firm('HRMS leave requests'),
+  [`POST ${V}/hrms/leaves`]: firm('HRMS leave requests'),
+  [`POST ${V}/hrms/leaves/:id/review`]: firm('HRMS leave requests'),
+  [`GET ${V}/hrms/attendance`]: firm('HRMS attendance'),
+  [`POST ${V}/hrms/attendance`]: firm('HRMS attendance'),
+  [`GET ${V}/hrms/expenses`]: firm('HRMS expense claims'),
+  [`POST ${V}/hrms/expenses`]: firm('HRMS expense claims'),
+  [`GET ${V}/hrms/performance`]: firm('HRMS operational performance'),
+
+  // ── command centre & scheduling ──
+  [`GET ${V}/projects/command-centre`]: LIST,
+  [`GET ${V}/projects/templates/commercial-interior`]: firm('schedule template catalog'),
+  [`GET ${V}/projects/:projectId/schedule`]: PATH,
+  [`POST ${V}/projects/:projectId/schedule/apply-template`]: PATH,
+  [`POST ${V}/projects/:projectId/wbs`]: PATH,
+  [`POST ${V}/projects/:projectId/schedule/activities`]: PATH,
+  [`PATCH ${V}/projects/:projectId/schedule/activities/:activityId`]: PATH,
+  [`POST ${V}/projects/:projectId/schedule/dependencies`]: PATH,
+  [`DELETE ${V}/projects/:projectId/schedule/dependencies/:depId`]: PATH,
+  [`POST ${V}/projects/:projectId/schedule/baselines`]: PATH,
+  [`POST ${V}/projects/:projectId/schedule/recalculate`]: PATH,
+  [`GET ${V}/projects/:projectId/reports/progress`]: PATH,
+
+  // ── schedule-driven DPR & my tasks ──
+  [`GET ${V}/siteops/my-tasks`]: LIST,
+  [`GET ${V}/siteops/dpr-sheet`]: LIST,
+  [`GET ${V}/siteops/dpr-submissions`]: LIST,
+  [`POST ${V}/siteops/dpr-submissions`]: BODY,
+  [`POST ${V}/siteops/dpr-submissions/:id/review`]: firm('DPR submission review'),
+  [`GET ${V}/siteops/recovery-plans`]: LIST,
+  [`POST ${V}/siteops/recovery-plans`]: BODY,
+
+  // ── escalations & report distributions ──
+  [`GET ${V}/workflow/escalations/rules`]: firm('escalation matrix'),
+  [`PUT ${V}/workflow/escalations/rules`]: firm('escalation matrix'),
+  [`POST ${V}/workflow/escalations/sweep`]: LIST,
+  [`GET ${V}/workflow/notifications/deliveries`]: firm('notification delivery logs'),
+  [`GET ${V}/workflow/report-distributions`]: LIST,
+  [`POST ${V}/workflow/report-distributions`]: BODY,
+
+  // ── invoice ocr ──
+  [`GET ${V}/finance/ocr-invoices`]: LIST,
+  [`POST ${V}/finance/ocr-invoices`]: firm('OCR invoice staging'),
+  [`POST ${V}/finance/ocr-invoices/:id/review`]: firm('OCR invoice approval'),
 };
