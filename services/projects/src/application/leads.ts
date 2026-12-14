@@ -396,13 +396,12 @@ export async function createLead(
   refusePassedClose(input.stage, input.expectedClose);
   await refuseOpenTwin(tx, ctx.tenantId, input);
   const id = randomUUID();
-  const resolvedClient = await resolveOrCreateClientId(tx, ctx.tenantId, {
-    clientName: input.clientName,
-    contactPerson: input.contactName,
-    email: input.email,
-    phone: input.phone,
-    city: input.city,
-  });
+  const existingClient = (
+    await tx.query<{ id: string; name: string }>(
+      `SELECT id, name FROM projects.clients WHERE lower(name) = lower($1) LIMIT 1`,
+      [input.clientName.trim()],
+    )
+  )[0];
   try {
     await tx.query(
       `INSERT INTO projects.leads
@@ -414,8 +413,8 @@ export async function createLead(
       [
         ctx.tenantId,
         id,
-        resolvedClient.clientId,
-        resolvedClient.clientName,
+        existingClient?.id ?? null,
+        existingClient?.name ?? input.clientName.trim(),
         input.contactName ?? '',
         input.phone ?? '',
         input.email ?? '',
@@ -639,17 +638,31 @@ export async function convertLead(
     throw new LeadNotConvertible(`a lead at stage ${lead.stage} cannot be converted`);
   }
 
+  const resolvedClient = await resolveOrCreateClientId(tx, ctx.tenantId, {
+    clientName: lead.clientName,
+    contactPerson: lead.contactName,
+    email: lead.email,
+    phone: lead.phone,
+    city: lead.city,
+  });
+
   let rows: Row[];
   try {
     rows = await tx.query<Row>(
       `UPDATE projects.leads
-          SET stage = 'won', converted_project_id = $2,
+          SET stage = 'won',
+              converted_project_id = $2,
+              client_id = COALESCE(client_id, $4),
               -- when it was won, which attaching a lead won last quarter does not move: the quarter's figures count by this
               closed_on = CASE WHEN stage = 'won' THEN closed_on ELSE (now() AT TIME ZONE 'Asia/Kolkata')::date END,
               version = version + 1, updated_at = now()
         WHERE id = $1 AND version = $3
       RETURNING ${COLUMNS}`,
-      [id, projectId, expectedVersion],
+      [id, projectId, expectedVersion, resolvedClient.clientId],
+    );
+    await tx.query(
+      `UPDATE projects.projects SET client_id = COALESCE(client_id, $2) WHERE id = $1`,
+      [projectId, resolvedClient.clientId],
     );
   } catch (error) {
     throw asReferentError(error);

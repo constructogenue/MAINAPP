@@ -12,8 +12,8 @@ import { withTerminology, type RenderRequest, type TemplateValue } from './typst
  */
 export const PURCHASE_ORDER_TEMPLATE = {
   template: 'purchase-order',
-  version: '4',
-  sha256: 'e26eb2dff44b2b1903c10dcb9b5e00976bf9ad999dd78ab4919a3693207a49f1',
+  version: '5',
+  sha256: 'e8e32ce2a2899275aba3a65d596a915eb36695b74c3db24b8824249d544d3d76',
 } as const;
 
 /**

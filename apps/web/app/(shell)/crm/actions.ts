@@ -42,9 +42,10 @@ function stageOf(value: string): Stage | null {
  */
 export async function createLead(_previous: ActionState, form: FormData): Promise<ActionState> {
   const clientName = text(form, 'clientName');
+  const contactName = text(form, 'contactName');
   const stage = stageOf(text(form, 'stage'));
-  if (clientName.length === 0 || stage === null) {
-    return failed('A client name and a stage are both required.');
+  if (clientName.length === 0 || contactName.length === 0 || stage === null) {
+    return failed('Client name, contact person name, and stage are required.');
   }
 
   let estimatedValue: string;

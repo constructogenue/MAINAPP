@@ -30,7 +30,9 @@ function LeadFields({ lead, clientNames }: { lead?: LeadDefaults; clientNames?: 
         ) : null}
         <Field
           name="contactName"
-          label="Contact"
+          label="Contact person name"
+          required
+          placeholder="Full name of client contact"
           {...(lead === undefined ? {} : { defaultValue: lead.contactName })}
         />
         <Field

@@ -43,6 +43,7 @@ export function NewOrderForm({
   projects,
   projectRequired,
   defaultProjectId,
+  onCreated,
 }: {
   vendors: ReadonlyArray<readonly [string, string]>;
   projects: ReadonlyArray<readonly [string, string]>;
@@ -50,6 +51,7 @@ export function NewOrderForm({
   projectRequired: boolean;
   /** The project the address named (`?projectId=`, from the top bar's New menu inside a project): chosen when it is one of the options. */
   defaultProjectId?: string | undefined;
+  onCreated?: (() => void) | undefined;
 }): ReactNode {
   const initialProject =
     defaultProjectId !== undefined && projects.some(([id]) => id === defaultProjectId) ? defaultProjectId : '';
@@ -69,6 +71,14 @@ export function NewOrderForm({
   const formRef = useRef<HTMLFormElement>(null);
   const price = useRef<HTMLButtonElement>(null);
   useResetAfterSaving(formRef, creating, created);
+
+  useEffect(() => {
+    if (!creating && created.ok !== null && pressed === 'create') {
+      setLines([{ key: nextKey, description: '', hsnSac: '', quantity: '1', unit: '', unitRate: '', gstPct: '18' }]);
+      setNextKey((k) => k + 1);
+      onCreated?.();
+    }
+  }, [creating, created.ok, pressed, onCreated]);
 
   useEffect(() => {
     let active = true;
@@ -215,6 +225,8 @@ export function NewOrderForm({
               <th>Unit</th>
               <th className="num">Unit rate</th>
               <th className="num">GST %</th>
+              <th>Trade</th>
+              <th></th>
             </tr>
           </thead>
           <tbody>
@@ -255,6 +267,27 @@ export function NewOrderForm({
                     placeholder="0"
                     aria-label={`Line ${index + 1} GST rate`}
                   />
+                </td>
+                <td data-label="Trade">
+                  <input
+                    name="lineTrade"
+                    size={7}
+                    maxLength={16}
+                    placeholder="ELEC"
+                    aria-label={`Line ${index + 1} trade code`}
+                  />
+                </td>
+                <td>
+                  {lines.length > 1 ? (
+                    <button
+                      type="button"
+                      className="btn"
+                      aria-label={`Remove line ${index + 1}`}
+                      onClick={() => setLines((prev) => prev.filter((item) => item.key !== line.key))}
+                    >
+                      ✕
+                    </button>
+                  ) : null}
                 </td>
               </tr>
             ))}

@@ -72,6 +72,32 @@
   margin-bottom: var(--space-200);
 }
 
+.po-brand-block {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.po-brand-lockup {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  padding-top: 2px;
+}
+
+.po-brand-stack {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 40px;
+  font-size: 9.5px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.24em;
+  color: #292820;
+}
+
 .po-company-name {
   margin: 0;
   font-size: var(--font-size-heading-small);

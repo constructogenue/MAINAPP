@@ -1,6 +1,7 @@
 'use client';
 
 import { useRef, type ReactNode } from 'react';
+import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Drawer, Icon } from '@cog/design-system';
 import { useOpenedByAddress } from '../../_components/opened-by-address';
@@ -19,6 +20,7 @@ export function NewOrderDrawer({
   projectRequired: boolean;
   noOwnProjects: boolean;
 }): ReactNode {
+  const router = useRouter();
   const button = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useOpenedByAddress(button, 'new-order');
 
@@ -53,6 +55,10 @@ export function NewOrderDrawer({
             vendors={vendors}
             projects={projects}
             projectRequired={projectRequired}
+            onCreated={() => {
+              setOpen(false);
+              router.refresh();
+            }}
             {...(defaultProjectId === undefined ? {} : { defaultProjectId })}
           />
         )}

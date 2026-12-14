@@ -29,10 +29,19 @@
 #set table(stroke: 0.4pt + luma(170), inset: (x: 5pt, y: 4pt))
 
 #grid(
-  columns: (1fr, auto),
-  align: (left + bottom, right + bottom),
-  text(size: 18pt, weight: "bold")[Purchase order],
-  text(size: 12pt, weight: "bold", field("number")),
+  columns: (auto, 1fr, auto),
+  column-gutter: 10pt,
+  align: (left + center, left + bottom, right + bottom),
+  stack(dir: ltr, spacing: 3pt, rect(width: 3pt, height: 26pt, fill: rgb("#292820")), rect(width: 3pt, height: 26pt, fill: rgb("#B99C6C"))),
+  [
+    #text(size: 11pt, weight: "bold")[THE PARALLEL SPACE PRIVATE LIMITED] \
+    #text(size: 8pt, fill: luma(80))[G-04, Ground Floor, Plot No-41, Block-B, Sector-63, Noida - 201301] \
+    #text(size: 8pt, fill: luma(80))[Phone: +91 8368239112 · Email: business\@theparallelspace.in · Web: https://theparallelspace.in · CIN: U74102UW2026PTC262271]
+  ],
+  [
+    #text(size: 16pt, weight: "bold")[Purchase order] \
+    #text(size: 11pt, weight: "bold", field("number"))
+  ],
 )
 // an order that is not approved is not for issue, and says so where it cannot be missed (O-02)
 #if field("issue_note") != "" [
