@@ -152,7 +152,7 @@ export function PaymentRequestsTable({ rows }: { rows: readonly PrRowContext[] }
                       {p.health.replace('_', ' ')}
                     </span>
                   </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '4px', fontSize: '12px', color: 'var(--neutral-800)' }}>
+                  <div className="erp-kv-2">
                     <span>Contract: {p.contractValue ? formatIndianRupees(p.contractValue) : '—'}</span>
                     <span>Inflow: {p.inflow ? formatIndianRupees(p.inflow) : '—'} {p.collectionPct !== null ? `(${p.collectionPct}%)` : ''}</span>
                     <span>Committed: {p.committed ? formatIndianRupees(p.committed) : '—'}</span>
@@ -168,7 +168,7 @@ export function PaymentRequestsTable({ rows }: { rows: readonly PrRowContext[] }
       ) : null}
 
       <div className="tbl-wrap">
-        <table className="tbl" data-stack="fields">
+        <table className="tbl">
           <thead>
             <tr>
               <th style={{ width: '32px' }}>

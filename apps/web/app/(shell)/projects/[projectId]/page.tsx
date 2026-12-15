@@ -271,7 +271,7 @@ export default async function ProjectOverview({
           action={<Link className="btn sm" href={`/projects/${projectId}/orders`}>View all orders</Link>}
         >
           <div className="tbl-wrap">
-            <table className="tbl" data-stack="fields">
+            <table className="tbl">
               <thead>
                 <tr>
                   <th>PO Number</th>
@@ -311,7 +311,7 @@ export default async function ProjectOverview({
           action={<RecordInflowDrawer projectId={projectId} projectCode={code} />}
         >
           <div className="tbl-wrap">
-            <table className="tbl" data-stack="fields">
+            <table className="tbl">
               <thead>
                 <tr>
                   <th>Date</th>

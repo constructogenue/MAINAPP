@@ -154,7 +154,7 @@ export async function ReportsCenter({ params, project }: { params: Record<string
             </Empty>
           ) : (
             <div className="tbl-wrap">
-              <table className="tbl" data-stack="fields">
+              <table className="tbl">
                 <thead>
                   <tr>
                     <th>ID</th>

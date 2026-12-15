@@ -689,6 +689,29 @@ button.erp-kpi.active {
   .erp-kanban {
     grid-template-columns: minmax(0, 1fr);
   }
+
+  .scope-pop {
+    max-width: calc(100vw - 24px) !important;
+  }
+}
+
+.erp-kv-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 10px;
+  font-size: 12px;
+  color: var(--neutral-800);
+}
+
+.erp-kv-2 > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 480px) {
+  .erp-kv-2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 

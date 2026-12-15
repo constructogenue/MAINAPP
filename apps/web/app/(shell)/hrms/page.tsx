@@ -330,6 +330,7 @@ export default function HrmsPage() {
                 {holidays.length === 0 ? (
                   <div className="erp-sub">No holidays configured yet.</div>
                 ) : (
+                  <div className="erp-table-wrap">
                   <table className="erp-table">
                     <tbody>
                       {holidays.map((h) => (
@@ -340,6 +341,7 @@ export default function HrmsPage() {
                       ))}
                     </tbody>
                   </table>
+                  </div>
                 )}
               </div>
             </div>

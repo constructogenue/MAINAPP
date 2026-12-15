@@ -48,6 +48,8 @@ export default function ScheduleDprPage() {
   const [workMap, setWorkMap] = useState<Record<string, string>>({});
   const [nextDayPlan, setNextDayPlan] = useState('');
   const [msg, setMsg] = useState('');
+  const [reviewModal, setReviewModal] = useState<{ id: string; action: 'reject' | 'reverse' } | null>(null);
+  const [reviewReason, setReviewReason] = useState('');
 
   useEffect(() => {
     Promise.all([
@@ -108,14 +110,19 @@ export default function ScheduleDprPage() {
     }
   }
 
-  async function handleReview(id: string, action: 'approve' | 'reject' | 'reverse') {
-    const reason = action === 'approve' ? '' : window.prompt(`Reason for ${action}:`) || 'Correction required';
+  async function handleReview(id: string, action: 'approve' | 'reject' | 'reverse', reason = '') {
+    if (action !== 'approve' && !reason.trim()) {
+      setReviewReason('');
+      setReviewModal({ id, action });
+      return;
+    }
     const res = await fetch(`/api/erp/siteops/dpr-submissions/${id}/review`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ action, reason }),
     });
     if (res.ok) {
+      setReviewModal(null);
       setMsg(`DPR ${action}d and project schedule recalculated automatically.`);
       await refreshSubmissions();
     }
@@ -275,6 +282,44 @@ export default function ScheduleDprPage() {
           </table>
         </div>
       </div>
+
+      {reviewModal ? (
+        <div className="drawer-layer" role="dialog" aria-modal="true" aria-label="DPR review reason">
+          <div className="blanket" onClick={() => setReviewModal(null)} />
+          <div className="modal">
+            <div className="modal-h">
+              <div className="modal-t" style={{ textTransform: 'capitalize' }}>
+                {reviewModal.action} DPR
+              </div>
+            </div>
+            <div className="modal-b">
+              <label className="erp-kpi-label" htmlFor="dpr-review-reason">
+                Reason for {reviewModal.action}
+              </label>
+              <textarea
+                id="dpr-review-reason"
+                rows={3}
+                className="erp-input"
+                value={reviewReason}
+                onChange={(e) => setReviewReason(e.target.value)}
+                placeholder="Enter reason..."
+              />
+            </div>
+            <div className="modal-f">
+              <button type="button" className="erp-btn" onClick={() => setReviewModal(null)}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="erp-btn erp-btn-danger"
+                onClick={() => handleReview(reviewModal.id, reviewModal.action, reviewReason || 'Correction required')}
+              >
+                Confirm {reviewModal.action}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
