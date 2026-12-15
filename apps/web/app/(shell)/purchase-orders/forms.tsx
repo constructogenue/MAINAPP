@@ -411,7 +411,7 @@ export function NewOrderForm({
       </div>
 
       <div className="row">
-        <div className="field" style={{ flex: 1 }}>
+        <div className="field" style={{ flex: '1 1 260px', minWidth: 0 }}>
           <label htmlFor="po-terms-notes">Notes &amp; Terms</label>
           <textarea
             id="po-terms-notes"
@@ -420,7 +420,7 @@ export function NewOrderForm({
             placeholder="Delivery instructions, warranty terms, or vendor remarks..."
           />
         </div>
-        <div className="panel" style={{ minWidth: '300px' }}>
+        <div className="panel" style={{ flex: '1 1 260px', minWidth: 0 }}>
           <header>
             <h2>{totals === null ? 'Live Order Summary' : 'Verified Order Summary'}</h2>
           </header>

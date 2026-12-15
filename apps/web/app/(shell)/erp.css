@@ -396,3 +396,299 @@ button.erp-kpi.active {
   word-break: break-word;
 }
 
+/* ============================================================================
+   MOBILE & MINOR WINDOWS RESPONSIVE SYSTEM (< 640px)
+   Fixes text leakage, horizontal overflow, drawers, modals, tables & forms.
+   ============================================================================ */
+@media (max-width: 640px) {
+  html,
+  body,
+  .app,
+  .main {
+    max-width: 100vw !important;
+    overflow-x: hidden !important;
+  }
+
+  .main {
+    padding: 12px 12px 84px !important;
+  }
+
+  .main > *,
+  .card,
+  .panel,
+  .section,
+  .dash-grid > * {
+    min-width: 0 !important;
+    max-width: 100% !important;
+  }
+
+  /* Dashboard grid & cards */
+  .dash-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 12px !important;
+  }
+
+  .dash-grid > * {
+    grid-column: 1 / -1 !important;
+  }
+
+  .card-h {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 10px 12px !important;
+  }
+
+  .card-b {
+    padding: 12px !important;
+  }
+
+  /* Key-value lists inside cards & drawers */
+  .kv {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 2px !important;
+  }
+
+  .kv dt {
+    font-size: 11px;
+    margin-top: 8px;
+  }
+
+  .kv dt:first-child {
+    margin-top: 0;
+  }
+
+  .kv dd {
+    margin-bottom: 4px;
+    overflow-wrap: anywhere;
+  }
+
+  /* Page headers & action bars */
+  .pgh {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 10px !important;
+    margin-bottom: 16px !important;
+  }
+
+  .pgh > .pgh-t,
+  .pgh > .pgh-a {
+    grid-column: 1 !important;
+    justify-content: flex-start !important;
+  }
+
+  .pgh-t h1,
+  .erp-title {
+    font-size: 19px !important;
+    overflow-wrap: anywhere;
+  }
+
+  .pgh-f {
+    gap: 10px 16px !important;
+  }
+
+  .actions {
+    width: 100%;
+    gap: 8px !important;
+  }
+
+  /* Stat rows & KPIs: clean 2-column grid */
+  .stats,
+  .stats.n2,
+  .stats.n3,
+  .stats.n4,
+  .erp-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+  }
+
+  .stat,
+  .erp-kpi {
+    padding: 10px 12px !important;
+    min-width: 0 !important;
+  }
+
+  .erp-kpi-val {
+    font-size: 18px !important;
+  }
+
+  /* Minor windows: Drawers, Modals, Confirm Dialogs & Popovers */
+  .drawer,
+  .drawer.drawer-wide {
+    width: 100vw !important;
+    max-width: 100vw !important;
+    left: 0 !important;
+    right: 0 !important;
+    border-radius: 0 !important;
+  }
+
+  .drawer-h {
+    padding: 14px 14px 10px !important;
+  }
+
+  .drawer-b {
+    padding: 0 14px 24px !important;
+    overflow-x: hidden !important;
+  }
+
+  .drawer-f {
+    padding: 12px 14px 20px !important;
+    flex-direction: column-reverse !important;
+    align-items: stretch !important;
+  }
+
+  .drawer-f .btn {
+    width: 100%;
+  }
+
+  .modal,
+  .modal.medium {
+    width: calc(100vw - 24px) !important;
+    max-width: calc(100vw - 24px) !important;
+    max-height: 88dvh !important;
+    overflow-y: auto !important;
+    top: 50% !important;
+    transform: translate(-50%, -50%) !important;
+  }
+
+  .modal-h,
+  .modal-b,
+  .modal-f {
+    padding-inline: 16px !important;
+  }
+
+  .modal-f {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+
+  .modal-f .btn {
+    width: 100%;
+  }
+
+  .cols-pop,
+  .menu {
+    max-width: calc(100vw - 24px) !important;
+    max-height: 70dvh !important;
+    overflow-y: auto !important;
+  }
+
+  /* Forms & stacked line-item tables (Raise PO, Edit PO, etc.) */
+  .row {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 10px !important;
+  }
+
+  .field,
+  .field input,
+  .field select,
+  .field textarea {
+    max-width: 100% !important;
+    min-width: 0 !important;
+    box-sizing: border-box;
+  }
+
+  table.tbl[data-stack="fields"],
+  table.tbl[data-stack="fields"] > tbody {
+    display: block !important;
+    width: 100% !important;
+  }
+
+  table.tbl[data-stack="fields"] > thead {
+    display: none !important;
+  }
+
+  table.tbl[data-stack="fields"] > tbody > tr {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 8px;
+    padding: 12px;
+    margin-bottom: 10px;
+    border: 1px solid var(--neutral-300);
+    border-radius: 8px;
+    background: var(--neutral-0);
+  }
+
+  table.tbl[data-stack="fields"] > tbody > tr > td {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 4px;
+    padding: 0 !important;
+    border: 0 !important;
+    text-align: left !important;
+    width: 100% !important;
+  }
+
+  table.tbl[data-stack="fields"] > tbody > tr > td[data-label]::before {
+    content: attr(data-label);
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--neutral-700);
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+  }
+
+  table.tbl[data-stack="fields"] input,
+  table.tbl[data-stack="fields"] select {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    box-sizing: border-box;
+  }
+
+  /* ERP custom pages mobile rules */
+  .erp-page {
+    padding: 12px 10px 32px;
+    gap: 14px;
+  }
+
+  .erp-head {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .erp-actions {
+    width: 100%;
+  }
+
+  .erp-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 8px;
+  }
+
+  .erp-tab {
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .erp-form-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .erp-form-row > * {
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  .erp-gantt-row {
+    grid-template-columns: minmax(0, 1fr) 48px;
+    gap: 6px 8px;
+  }
+
+  .erp-gantt-row > div:nth-child(2) {
+    grid-column: 1 / -1;
+  }
+
+  .erp-gantt-row > div:nth-child(3) {
+    grid-column: 1 / -1;
+  }
+
+  .erp-kanban {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+
