@@ -201,66 +201,145 @@ export default async function ProjectOverview({
       {rollup.kind === 'ok' && rollup.data.items[0] ? (
         (() => {
           const r = rollup.data.items[0];
+          const pct = r.orderedPct ?? 0;
+          const collectionPct = r.collectionPct ?? 0;
+          const inflowBig = BigInt(r.inflow || '0');
+          const outflowBig = BigInt(r.outflow || '0');
+          const totalFlow = inflowBig + outflowBig;
+          const outflowShare = totalFlow > 0n ? Number((outflowBig * 100n) / totalFlow) : 0;
+          const inflowShare = totalFlow > 0n ? 100 - outflowShare : 100;
           return (
-            <Section title="Project Health & Cashflow" sub={`${r.code} · ${r.name} · ${r.orderCount} POs linked`} bare>
-              <DashGrid>
-                <Card
-                  title="Client Inflow (Revenue)"
-                  help="Contract value, billed to client, and inflow received."
-                  action={<CardAction href={`/projects/${projectId}/client-billing?new=1#raise`}>Raise invoice</CardAction>}
-                  span={6}
-                >
-                  <dl className="kv">
-                    <dt>Contract Value</dt>
-                    <dd>{r.contractValue === null ? '—' : <Money wire={r.contractValue} />}</dd>
-                    <dt>Billed to Client</dt>
-                    <dd><Money wire={r.billed} /></dd>
-                    <dt>Inflow Received</dt>
-                    <dd><Money wire={r.inflow} /></dd>
-                  </dl>
-                </Card>
-                <Card title="PO Committed & Payable" help="Total PO committed, paid outflow, and pending payable." span={6}>
-                  <dl className="kv">
-                    <dt>Total PO Committed</dt>
-                    <dd><Money wire={r.committed} /></dd>
-                    <dt>Paid Outflow</dt>
-                    <dd><Money wire={r.outflow} /></dd>
-                    <dt>Pending Outflow</dt>
-                    <dd><Money wire={r.pendingOutflow ?? '0'} /></dd>
-                  </dl>
-                </Card>
-                <Card title="Net Cash Position" help="Net cash in hand, TDS deducted, margin at risk, and gross margin (actual & planned)." span={6}>
-                  <dl className="kv">
-                    <dt>Net Cash In Hand</dt>
-                    <dd><Money wire={r.netCash ?? '0'} /></dd>
-                    <dt>Actual GM</dt>
-                    <dd>
-                      <Money wire={r.actualGm ?? '0'} />{' '}
-                      <span className="muted">({r.actualGmPct ?? 0}%)</span>
-                    </dd>
-                    <dt>Planned GM (BOQ)</dt>
-                    <dd>
-                      <Money wire={r.plannedGm ?? '0'} />{' '}
-                      <span className="muted">({r.plannedGmPct ?? 0}%)</span>
-                    </dd>
-                    <dt>TDS Deducted</dt>
-                    <dd><Money wire={r.tds} /></dd>
-                    <dt>Margin at Risk</dt>
-                    <dd>{r.margin.atRisk === null ? '—' : <Money wire={r.margin.atRisk} />}</dd>
-                  </dl>
-                </Card>
-                <Card title="Budget Discipline" help="Ordered share of contract, BOQ cost budget, and project health." span={6}>
-                  <dl className="kv">
-                    <dt>Ordered % of Contract</dt>
-                    <dd>{r.orderedPct === null ? '—' : `${r.orderedPct}%`}</dd>
-                    <dt>Cost Budget (BOQ)</dt>
-                    <dd>{r.margin.costBudget === null ? '—' : <Money wire={r.margin.costBudget} />}</dd>
-                    <dt>Health</dt>
-                    <dd><Pill tone={healthTone(r.health)}>{healthLabel(r.health)}</Pill></dd>
-                  </dl>
-                </Card>
-              </DashGrid>
-            </Section>
+            <div>
+              <div className="pts-fin-grid">
+                <div className="pts-fin-card">
+                  <div>
+                    <div className="pts-fin-head" style={{ color: '#059669' }}>
+                      <span>CLIENT INFLOW (REVENUE)</span>
+                      <span>{collectionPct}% collected</span>
+                    </div>
+                    <div className="erp-sub" style={{ marginTop: '6px' }}>CONTRACT VALUE</div>
+                    <div className="pts-fin-big">{r.contractValue === null ? '—' : <Money wire={r.contractValue} />}</div>
+                  </div>
+                  <div>
+                    <div className="pts-fin-sub2">
+                      <div>
+                        <span className="pts-proj-m-lbl">Inflow Received</span>
+                        <strong style={{ color: '#059669' }}><Money wire={r.inflow} /></strong>
+                      </div>
+                      <div>
+                        <span className="pts-proj-m-lbl">Billed</span>
+                        <strong><Money wire={r.billed} /></strong>
+                      </div>
+                    </div>
+                    <div className="pts-bar-track" style={{ marginTop: '10px' }}>
+                      <div className="pts-bar-fill" style={{ width: `${Math.min(100, collectionPct)}%`, background: '#059669' }} />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="pts-fin-card">
+                  <div>
+                    <div className="pts-fin-head" style={{ color: '#d97706' }}>
+                      <span>PO COMMITTED &amp; PAYABLE</span>
+                      <span>{r.orderCount} POs</span>
+                    </div>
+                    <div className="erp-sub" style={{ marginTop: '6px' }}>TOTAL PO COMMITTED</div>
+                    <div className="pts-fin-big"><Money wire={r.committed} /></div>
+                  </div>
+                  <div>
+                    <div className="pts-fin-sub2">
+                      <div>
+                        <span className="pts-proj-m-lbl">Paid Outflow</span>
+                        <strong style={{ color: '#059669' }}><Money wire={r.outflow} /></strong>
+                      </div>
+                      <div>
+                        <span className="pts-proj-m-lbl">Pending Payable</span>
+                        <strong style={{ color: '#d97706' }}><Money wire={r.pendingOutflow ?? '0'} /></strong>
+                      </div>
+                    </div>
+                    <div className="pts-bar-track" style={{ marginTop: '10px' }}>
+                      <div className="pts-bar-fill" style={{ width: `${Math.min(100, pct)}%`, background: '#d97706' }} />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="pts-fin-card">
+                  <div>
+                    <div className="pts-fin-head" style={{ color: '#6d28d9' }}>
+                      <span>NET CASH POSITION</span>
+                      <span style={{ color: BigInt(r.netCash ?? '0') >= 0n ? '#059669' : '#b91c1c' }}>
+                        {BigInt(r.netCash ?? '0') >= 0n ? 'Surplus' : 'Deficit'}
+                      </span>
+                    </div>
+                    <div className="erp-sub" style={{ marginTop: '6px' }}>NET CASH IN HAND</div>
+                    <div className="pts-fin-big" style={{ color: BigInt(r.netCash ?? '0') >= 0n ? '#059669' : '#b91c1c' }}>
+                      <Money wire={r.netCash ?? '0'} />
+                    </div>
+                  </div>
+                  <div>
+                    <div className="pts-fin-sub2">
+                      <div>
+                        <span className="pts-proj-m-lbl">Actual GM</span>
+                        <strong style={{ color: '#6d28d9' }}>{r.actualGmPct ?? 0}%</strong>
+                      </div>
+                      <div>
+                        <span className="pts-proj-m-lbl">Planned GM (BOQ)</span>
+                        <strong>{r.plannedGmPct ?? 0}%</strong>
+                      </div>
+                    </div>
+                    <div className="erp-sub" style={{ marginTop: '8px', fontSize: '11px' }}>
+                      TDS: <Money wire={r.tds} /> · At Risk: {r.margin.atRisk === null ? '—' : <Money wire={r.margin.atRisk} />}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="pts-fin-card">
+                  <div>
+                    <div className="pts-fin-head" style={{ color: '#0284c7' }}>
+                      <span>BUDGET DISCIPLINE</span>
+                      <span>{pct}% Utilized</span>
+                    </div>
+                    <div className="erp-sub" style={{ marginTop: '6px' }}>COST BUDGET (BOQ)</div>
+                    <div className="pts-fin-big">
+                      {r.margin.costBudget === null ? '—' : <Money wire={r.margin.costBudget} />}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="pts-fin-sub2">
+                      <div>
+                        <span className="pts-proj-m-lbl">Ordered %</span>
+                        <strong>{r.orderedPct === null ? '—' : `${r.orderedPct}%`}</strong>
+                      </div>
+                      <div>
+                        <span className="pts-proj-m-lbl">Health</span>
+                        <Pill tone={healthTone(r.health)}>{healthLabel(r.health)}</Pill>
+                      </div>
+                    </div>
+                    <div className="pts-bar-track" style={{ marginTop: '10px' }}>
+                      <div
+                        className="pts-bar-fill"
+                        style={{ width: `${Math.min(100, pct)}%`, background: pct > 100 ? '#e11d48' : '#0284c7' }}
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="pts-arch-card">
+                <div className="pts-arch-head">
+                  <strong>CASHFLOW BALANCE ARCHITECTURE</strong>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px' }}>
+                    <span style={{ color: '#059669' }}>Inflow: <strong><Money wire={r.inflow} /></strong></span>
+                    <span style={{ color: '#e11d48' }}>Outflow: <strong><Money wire={r.outflow} /></strong></span>
+                    <span style={{ color: '#d97706' }}>Payable: <strong><Money wire={r.pendingOutflow ?? '0'} /></strong></span>
+                  </div>
+                </div>
+                <div className="pts-bar-track" style={{ height: '10px', display: 'flex' }}>
+                  <div style={{ width: `${outflowShare}%`, background: '#fb7185' }} />
+                  <div style={{ width: `${inflowShare}%`, background: '#34d399' }} />
+                </div>
+              </div>
+            </div>
           );
         })()
       ) : null}

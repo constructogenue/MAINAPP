@@ -372,28 +372,81 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
   return (
     <>
       {header}
-      <StatRow n={4}>
-        <Stat
-          label="Total Contract Value"
-          value={rollup !== null && rollup.kind === 'ok' && rollup.data.totalContractValue !== undefined ? <Money wire={rollup.data.totalContractValue} /> : '—'}
-          note={rollup !== null && rollup.kind === 'ok' ? `${rollup.data.items.length} projects` : undefined}
-        />
-        <Stat
-          label="Inflow Realized"
-          value={rollup !== null && rollup.kind === 'ok' && rollup.data.totalInflow !== undefined ? <Money wire={rollup.data.totalInflow} /> : '—'}
-          note={rollup !== null && rollup.kind === 'ok' && rollup.data.collectionPct !== undefined ? `${rollup.data.collectionPct}% collected` : undefined}
-        />
-        <Stat
-          label="PO Committed & Paid"
-          value={rollup !== null && rollup.kind === 'ok' ? <Money wire={rollup.data.orderedSoFar} /> : '—'}
-          note={rollup !== null && rollup.kind === 'ok' && rollup.data.totalPaidOutflow !== undefined ? <>Paid: <Money wire={rollup.data.totalPaidOutflow} /></> : undefined}
-        />
-        <Stat
-          label="Actual GM"
-          value={rollup !== null && rollup.kind === 'ok' && rollup.data.totalActualGm !== undefined ? <Money wire={rollup.data.totalActualGm} /> : '—'}
-          note={rollup !== null && rollup.kind === 'ok' && rollup.data.atRiskCount !== undefined ? `${rollup.data.atRiskCount} at risk` : undefined}
-        />
-      </StatRow>
+      {rollup !== null && rollup.kind === 'ok' ? (() => {
+        const ru = rollup.data;
+        const pendingOut = (() => {
+          try {
+            const c = BigInt(ru.orderedSoFar || '0');
+            const p = BigInt(ru.totalPaidOutflow || '0');
+            return (c > p ? c - p : 0n).toString();
+          } catch {
+            return '0';
+          }
+        })();
+        return (
+          <div className="pts-kpi-row">
+            <div className="pts-kpi-card">
+              <div className="pts-kpi-top">
+                <div>
+                  <div className="pts-kpi-label">TOTAL PO COMMITTED</div>
+                  <div className="pts-kpi-val"><Money wire={ru.orderedSoFar} /></div>
+                </div>
+                <span className="pts-kpi-icon" style={{ background: '#fef3c7', color: '#b45309' }}>PO</span>
+              </div>
+              <div className="pts-kpi-sub">{ru.items.length} active project budgets</div>
+            </div>
+            <div className="pts-kpi-card">
+              <div className="pts-kpi-top">
+                <div>
+                  <div className="pts-kpi-label">TOTAL PAID OUTFLOW</div>
+                  <div className="pts-kpi-val" style={{ color: '#047857' }}><Money wire={ru.totalPaidOutflow ?? '0'} /></div>
+                </div>
+                <span className="pts-kpi-icon" style={{ background: '#d1fae5', color: '#047857' }}>₹</span>
+              </div>
+              <div className="pts-kpi-sub">Disbursed against POs</div>
+            </div>
+            <div className="pts-kpi-card">
+              <div className="pts-kpi-top">
+                <div>
+                  <div className="pts-kpi-label">PENDING OUTFLOW</div>
+                  <div className="pts-kpi-val" style={{ color: '#b45309' }}><Money wire={pendingOut} /></div>
+                </div>
+                <span className="pts-kpi-icon" style={{ background: '#dbeafe', color: '#1d4ed8' }}>⏱</span>
+              </div>
+              <div className="pts-kpi-sub">Committed, not yet remitted</div>
+            </div>
+            <div className="pts-kpi-card">
+              <div className="pts-kpi-top">
+                <div>
+                  <div className="pts-kpi-label">CONTRACT &amp; INFLOW</div>
+                  <div className="pts-kpi-val"><Money wire={ru.totalContractValue ?? '0'} /></div>
+                </div>
+                <span className="pts-kpi-icon" style={{ background: '#ede9fe', color: '#6d28d9' }}>↗</span>
+              </div>
+              <div className="pts-kpi-sub">Inflow: <Money wire={ru.totalInflow ?? '0'} /> ({ru.collectionPct ?? 0}%)</div>
+            </div>
+            <div className="pts-kpi-card">
+              <div className="pts-kpi-top">
+                <div>
+                  <div className="pts-kpi-label">PROJECTS AT RISK</div>
+                  <div className="pts-kpi-val" style={{ color: (ru.atRiskCount ?? 0) > 0 ? '#b91c1c' : '#047857' }}>
+                    {ru.atRiskCount ?? 0}
+                  </div>
+                </div>
+                <span className="pts-kpi-icon" style={{ background: '#fee2e2', color: '#b91c1c' }}>!</span>
+              </div>
+              <div className="pts-kpi-sub">Overrun or high utilization</div>
+            </div>
+          </div>
+        );
+      })() : (
+        <StatRow n={4}>
+          <Stat label="Total Contract Value" value="—" />
+          <Stat label="Inflow Realized" value="—" />
+          <Stat label="PO Committed & Paid" value="—" />
+          <Stat label="Actual GM" value="—" />
+        </StatRow>
+      )}
       {raw['view'] !== 'table' && projects.data.items.length > 0 ? (() => {
         const healthFilter = raw['health'] ?? 'all';
         const healthOf = (id: string) => figuresOf.get(id)?.health;
@@ -404,13 +457,13 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
         const noBudgetCount = projects.data.items.filter((p) => healthOf(p.id) === 'no-budget').length;
         return (
           <>
-            <div className="proj-bar">
-              <nav className="subtabs" aria-label="Health filters">
-                <Link href={hrefFor({ health: 'all', cursor: params['cursor'], dir: params['dir'] })} {...(healthFilter === 'all' ? { 'aria-current': 'page' as const } : {})}>All ({projects.data.items.length})</Link>
-                <Link href={hrefFor({ health: 'on-track', cursor: params['cursor'], dir: params['dir'] })} {...(healthFilter === 'on-track' ? { 'aria-current': 'page' as const } : {})}>On Track ({onTrackCount})</Link>
-                <Link href={hrefFor({ health: 'at-risk', cursor: params['cursor'], dir: params['dir'] })} {...(healthFilter === 'at-risk' ? { 'aria-current': 'page' as const } : {})}>At risk ({atRiskCount})</Link>
-                <Link href={hrefFor({ health: 'over-budget', cursor: params['cursor'], dir: params['dir'] })} {...(healthFilter === 'over-budget' ? { 'aria-current': 'page' as const } : {})}>Overrun ({overrunCount})</Link>
-                <Link href={hrefFor({ health: 'no-budget', cursor: params['cursor'], dir: params['dir'] })} {...(healthFilter === 'no-budget' ? { 'aria-current': 'page' as const } : {})}>No budget ({noBudgetCount})</Link>
+            <div className="pts-pill-bar">
+              <nav className="pts-pills" aria-label="Health filters">
+                <Link className="pts-pill-link" href={hrefFor({ health: 'all', cursor: params['cursor'], dir: params['dir'] })} {...(healthFilter === 'all' ? { 'aria-current': 'page' as const } : {})}>All ({projects.data.items.length})</Link>
+                <Link className="pts-pill-link" href={hrefFor({ health: 'on-track', cursor: params['cursor'], dir: params['dir'] })} {...(healthFilter === 'on-track' ? { 'aria-current': 'page' as const } : {})}>On Track ({onTrackCount})</Link>
+                <Link className="pts-pill-link" href={hrefFor({ health: 'at-risk', cursor: params['cursor'], dir: params['dir'] })} {...(healthFilter === 'at-risk' ? { 'aria-current': 'page' as const } : {})}>At risk ({atRiskCount})</Link>
+                <Link className="pts-pill-link" href={hrefFor({ health: 'over-budget', cursor: params['cursor'], dir: params['dir'] })} {...(healthFilter === 'over-budget' ? { 'aria-current': 'page' as const } : {})}>Overrun ({overrunCount})</Link>
+                <Link className="pts-pill-link" href={hrefFor({ health: 'no-budget', cursor: params['cursor'], dir: params['dir'] })} {...(healthFilter === 'no-budget' ? { 'aria-current': 'page' as const } : {})}>No budget ({noBudgetCount})</Link>
               </nav>
               <form className="proj-search" method="get" action={BASE}>
                 {activeTab.value !== '' ? <input type="hidden" name="state" value={activeTab.value} /> : null}
@@ -431,17 +484,18 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
                 Try another health band or clear your search filter.
               </Empty>
             ) : (
-              <div className="dash-grid">
+              <div className="pts-proj-grid">
                 {cards.map((p) => {
                   const figures = figuresOf.get(p.id);
                   const pct = figures?.orderedPct ?? null;
                   const orderCount = figures?.orderCount ?? 0;
+                  const barColor = pct !== null && pct > 100 ? '#e11d48' : pct !== null && pct >= 80 ? '#d97706' : '#059669';
                   return (
-                    <Link key={p.id} href={`/projects/${p.id}`} className="card c4 proj-card">
+                    <Link key={p.id} href={`/projects/${p.id}`} className="pts-proj-card">
                       <div className="proj-card-head">
-                        <div>
-                          <span className="proj-title">{p.name}</span>
-                          <span className="proj-sub">{p.code} · {p.clientName} · {projectStateLabel(p.state)}</span>
+                        <div style={{ minWidth: 0 }}>
+                          <span className="proj-title" style={{ display: 'block', fontWeight: 700 }}>{p.name}</span>
+                          <span className="proj-sub">{p.code} · {p.clientName}</span>
                         </div>
                         {figures === undefined ? (
                           <Pill tone="idle">{projectStateLabel(p.state)}</Pill>
@@ -450,54 +504,36 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
                         )}
                       </div>
 
-                      <div className="proj-metrics">
+                      <div className="pts-proj-3col">
                         <div>
-                          <span className="proj-metric-label">Contract</span>
-                          <span className="proj-metric-val">{p.contractValue === null ? '—' : <Money wire={p.contractValue} />}</span>
+                          <span className="pts-proj-m-lbl">PO Committed</span>
+                          <span className="pts-proj-m-val"><Money wire={figures?.committed ?? '0'} /></span>
                         </div>
                         <div>
-                          <span className="proj-metric-label">Inflow</span>
-                          <span className="proj-metric-val"><Money wire={figures?.inflow ?? '0'} /></span>
-                          {figures?.collectionPct !== null && figures?.collectionPct !== undefined ? (
-                            <span className="proj-metric-sub">{figures.collectionPct}% collected</span>
-                          ) : null}
+                          <span className="pts-proj-m-lbl">Paid Out</span>
+                          <span className="pts-proj-m-val" style={{ color: '#059669' }}><Money wire={figures?.outflow ?? '0'} /></span>
                         </div>
                         <div>
-                          <span className="proj-metric-label">Actual GM</span>
-                          <span className="proj-metric-val">
-                            {figures?.actualGm === null || figures?.actualGm === undefined ? '—' : <Money wire={figures.actualGm} />}
-                          </span>
-                          {figures?.actualGmPct !== null && figures?.actualGmPct !== undefined ? (
-                            <span className="proj-metric-sub">{figures.actualGmPct}% margin</span>
-                          ) : null}
-                        </div>
-                        <div>
-                          <span className="proj-metric-label">PO Committed</span>
-                          <span className="proj-metric-val"><Money wire={figures?.committed ?? '0'} /></span>
-                        </div>
-                        <div>
-                          <span className="proj-metric-label">Paid Out</span>
-                          <span className="proj-metric-val"><Money wire={figures?.outflow ?? '0'} /></span>
-                        </div>
-                        <div>
-                          <span className="proj-metric-label">Pending Out</span>
-                          <span className="proj-metric-val"><Money wire={figures?.pendingOutflow ?? '0'} /></span>
+                          <span className="pts-proj-m-lbl">Pending</span>
+                          <span className="pts-proj-m-val" style={{ color: '#d97706' }}><Money wire={figures?.pendingOutflow ?? '0'} /></span>
                         </div>
                       </div>
 
-                      {pct === null ? null : (
-                        <div className="proj-prog">
-                          <div className="proj-prog-head">
-                            <span>Budget utilized</span>
-                            <strong>{pct}%</strong>
+                      {pct !== null ? (
+                        <div>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', marginBottom: '4px', color: 'var(--neutral-700)' }}>
+                            <span>BUDGET UTILIZED</span>
+                            <strong style={{ color: barColor }}>{pct}%</strong>
                           </div>
-                          <Progress pct={pct} low={atRiskPct !== null && pct > 100} />
+                          <div className="pts-bar-track">
+                            <div className="pts-bar-fill" style={{ width: `${Math.min(100, pct)}%`, background: barColor }} />
+                          </div>
                         </div>
-                      )}
+                      ) : null}
 
                       <div className="proj-foot">
                         <span>{orderCount} {orderCount === 1 ? 'PO' : 'POs'} linked</span>
-                        <span className="proj-foot-link">Open project →</span>
+                        <span className="proj-foot-link">›</span>
                       </div>
                     </Link>
                   );
