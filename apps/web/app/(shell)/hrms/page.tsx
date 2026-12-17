@@ -1,385 +1,411 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import {
+  AssetsAndHelpdeskSection,
+  AnnouncementsAndSettingsSection,
+  ExpensesAndLoansSection,
+  PayrollSection,
+  PmsSection,
+  TaxAndFnfSection,
+} from './components/PayrollAndOps';
+import {
+  DirectorySection,
+  DocumentsSection,
+  HrmsDashboardSection,
+  LettersSection,
+  OnboardingSection,
+  OrgChartSection,
+} from './components/OverviewAndPeople';
+import {
+  AttendanceSection,
+  LeavesAndCompOffSection,
+  ShiftsAndHolidaysSection,
+} from './components/TimeAndLeave';
+import {
+  hrmsFetch,
+  type AbsentRow,
+  type AnnouncementItem,
+  type AppraisalCycle,
+  type AppraisalGoal,
+  type AppraisalRow,
+  type AssetItem,
+  type AttendanceRow,
+  type CompOffReq,
+  type DashboardKpis,
+  type Department,
+  type Employee,
+  type EmployeeDoc,
+  type ExpenseClaim,
+  type FnfSettlement,
+  type HelpdeskTicket,
+  type HolidayItem,
+  type HrLetter,
+  type HrmsSettings,
+  type HrmsTab,
+  type LeaveBalance,
+  type LeaveReq,
+  type LeaveType,
+  type LoanAdvance,
+  type MonthlyAttendanceData,
+  type OnboardingTask,
+  type PayrollAdjustment,
+  type PayslipRow,
+  type PerfRow,
+  type SalaryStructure,
+  type ShiftItem,
+  type TaxDeclaration,
+} from './types';
 
-interface Department {
-  id: string;
-  code: string;
-  name: string;
-}
-
-interface Employee {
-  id: string;
-  employeeCode: string;
-  fullName: string;
-  workEmail: string;
-  designation: string;
-  departmentName: string | null;
-  employmentStatus: string;
-}
-
-interface LeaveReq {
-  id: string;
-  employeeName: string;
-  leaveTypeName: string;
-  startDate: string;
-  endDate: string;
-  daysCount: string;
-  status: string;
-}
-
-interface PerfRow {
-  employeeId: string;
-  employeeCode: string;
-  fullName: string;
-  totalAssigned: number;
-  completedCount: number;
-  delayedCount: number;
-  avgProgressPct: number | null;
-}
+const NAV_GROUPS: Array<{ label: string; items: Array<{ id: HrmsTab; label: string }> }> = [
+  {
+    label: 'Overview',
+    items: [{ id: 'dashboard', label: 'HRMS Dashboard' }],
+  },
+  {
+    label: 'People & Lifecycle',
+    items: [
+      { id: 'directory', label: 'Directory & Depts' },
+      { id: 'org_chart', label: 'Org Chart' },
+      { id: 'onboarding', label: 'Onboarding & Exit' },
+      { id: 'documents', label: 'Documents & KYC' },
+      { id: 'letters', label: 'HR Letters' },
+    ],
+  },
+  {
+    label: 'Time & Leave',
+    items: [
+      { id: 'attendance', label: 'Attendance & Register' },
+      { id: 'shifts_holidays', label: 'Shifts & Holidays' },
+      { id: 'leaves', label: 'Leaves & Comp-Off' },
+    ],
+  },
+  {
+    label: 'Payroll & Statutory',
+    items: [
+      { id: 'payroll', label: 'Salary & Payslips' },
+      { id: 'tax_fnf', label: 'Tax, PF ECR & F&F' },
+      { id: 'expenses_loans', label: 'Expenses & Loans' },
+    ],
+  },
+  {
+    label: 'Performance & Ops',
+    items: [
+      { id: 'pms', label: 'Performance & OKRs' },
+      { id: 'assets', label: 'Company Assets' },
+      { id: 'helpdesk', label: 'HR Helpdesk' },
+    ],
+  },
+  {
+    label: 'Configuration',
+    items: [
+      { id: 'announcements', label: 'Notices & Policies' },
+      { id: 'settings', label: 'HRMS Settings' },
+    ],
+  },
+];
 
 export default function HrmsPage() {
-  const [tab, setTab] = useState<'employees' | 'attendance' | 'leaves' | 'holidays' | 'performance'>('employees');
-  const [departments, setDepartments] = useState<Department[]>([]);
-  const [employees, setEmployees] = useState<Employee[]>([]);
-  const [leaves, setLeaves] = useState<LeaveReq[]>([]);
-  const [holidays, setHolidays] = useState<Array<{ id: string; holidayDate: string; name: string }>>([]);
-  const [leaveTypes, setLeaveTypes] = useState<Array<{ id: string; code: string; name: string }>>([]);
-  const [performance, setPerformance] = useState<PerfRow[]>([]);
+  const [tab, setTab] = useState<HrmsTab>('dashboard');
   const [loading, setLoading] = useState(true);
   const [msg, setMsg] = useState('');
+  const [absentDate, setAbsentDate] = useState(new Date().toISOString().slice(0, 10));
+  const [periodYm, setPeriodYm] = useState(new Date().toISOString().slice(0, 7));
 
-  const [empCode, setEmpCode] = useState('');
-  const [fullName, setFullName] = useState('');
-  const [workEmail, setWorkEmail] = useState('');
-  const [designation, setDesignation] = useState('');
-  const [deptId, setDeptId] = useState('');
+  const [kpis, setKpis] = useState<DashboardKpis | null>(null);
+  const [absentRows, setAbsentRows] = useState<AbsentRow[]>([]);
+  const [departments, setDepartments] = useState<Department[]>([]);
+  const [employees, setEmployees] = useState<Employee[]>([]);
+  const [onboardingTasks, setOnboardingTasks] = useState<OnboardingTask[]>([]);
+  const [docs, setDocs] = useState<EmployeeDoc[]>([]);
+  const [letters, setLetters] = useState<HrLetter[]>([]);
+  const [shifts, setShifts] = useState<ShiftItem[]>([]);
+  const [holidays, setHolidays] = useState<HolidayItem[]>([]);
+  const [leaveTypes, setLeaveTypes] = useState<LeaveType[]>([]);
+  const [leaveBalances, setLeaveBalances] = useState<LeaveBalance[]>([]);
+  const [leaves, setLeaves] = useState<LeaveReq[]>([]);
+  const [compOffs, setCompOffs] = useState<CompOffReq[]>([]);
+  const [attendance, setAttendance] = useState<AttendanceRow[]>([]);
+  const [monthlyAtt, setMonthlyAtt] = useState<MonthlyAttendanceData | null>(null);
+  const [salaryStructures, setSalaryStructures] = useState<SalaryStructure[]>([]);
+  const [adjustments, setAdjustments] = useState<PayrollAdjustment[]>([]);
+  const [payslips, setPayslips] = useState<PayslipRow[]>([]);
+  const [taxDeclarations, setTaxDeclarations] = useState<TaxDeclaration[]>([]);
+  const [fnfList, setFnfList] = useState<FnfSettlement[]>([]);
+  const [expenses, setExpenses] = useState<ExpenseClaim[]>([]);
+  const [loans, setLoans] = useState<LoanAdvance[]>([]);
+  const [performance, setPerformance] = useState<PerfRow[]>([]);
+  const [cycles, setCycles] = useState<AppraisalCycle[]>([]);
+  const [goals, setGoals] = useState<AppraisalGoal[]>([]);
+  const [appraisals, setAppraisals] = useState<AppraisalRow[]>([]);
+  const [assets, setAssets] = useState<AssetItem[]>([]);
+  const [tickets, setTickets] = useState<HelpdeskTicket[]>([]);
+  const [announcements, setAnnouncements] = useState<AnnouncementItem[]>([]);
+  const [settings, setSettings] = useState<HrmsSettings | null>(null);
 
-  const [deptCode, setDeptCode] = useState('');
-  const [deptName, setDeptName] = useState('');
-
-  const [attEmpId, setAttEmpId] = useState('');
-  const [attDate, setAttDate] = useState(() => new Date().toISOString().slice(0, 10));
-  const [attStatus, setAttStatus] = useState<'present' | 'absent' | 'half_day' | 'on_leave'>('present');
-
-  async function loadAll() {
+  const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [d, e, l, h, lt, p] = await Promise.all([
-        fetch('/api/erp/hrms/departments').then((r) => r.json()),
-        fetch('/api/erp/hrms/employees').then((r) => r.json()),
-        fetch('/api/erp/hrms/leaves').then((r) => r.json()),
-        fetch('/api/erp/hrms/holidays').then((r) => r.json()),
-        fetch('/api/erp/hrms/leave-types').then((r) => r.json()),
-        fetch('/api/erp/hrms/performance').then((r) => r.json()),
+      const [
+        kpiRes,
+        absentRes,
+        deptRes,
+        empRes,
+        taskRes,
+        docRes,
+        letterRes,
+        shiftRes,
+        holRes,
+        ltRes,
+        lbRes,
+        leaveRes,
+        coRes,
+        attRes,
+        monRes,
+        salRes,
+        adjRes,
+        slipRes,
+        taxRes,
+        fnfRes,
+        expRes,
+        loanRes,
+        perfRes,
+        cycRes,
+        goalRes,
+        apprRes,
+        assetRes,
+        tktRes,
+        annRes,
+        setRes,
+      ] = await Promise.all([
+        hrmsFetch<DashboardKpis>(`/dashboard-kpis?date=${encodeURIComponent(absentDate)}`),
+        hrmsFetch<{ items: AbsentRow[] }>(`/absent-report?date=${encodeURIComponent(absentDate)}`),
+        hrmsFetch<{ items: Department[] }>('/departments'),
+        hrmsFetch<{ items: Employee[] }>('/employees'),
+        hrmsFetch<{ items: OnboardingTask[] }>('/onboarding-tasks'),
+        hrmsFetch<{ items: EmployeeDoc[] }>('/documents'),
+        hrmsFetch<{ items: HrLetter[] }>('/letters'),
+        hrmsFetch<{ items: ShiftItem[] }>('/shifts'),
+        hrmsFetch<{ items: HolidayItem[] }>('/holidays'),
+        hrmsFetch<{ items: LeaveType[] }>('/leave-types'),
+        hrmsFetch<{ items: LeaveBalance[] }>('/leave-balances'),
+        hrmsFetch<{ items: LeaveReq[] }>('/leaves'),
+        hrmsFetch<{ items: CompOffReq[] }>('/comp-off'),
+        hrmsFetch<{ items: AttendanceRow[] }>('/attendance'),
+        hrmsFetch<MonthlyAttendanceData>(`/attendance/monthly?periodYm=${encodeURIComponent(periodYm)}`),
+        hrmsFetch<{ items: SalaryStructure[] }>('/salary-structures'),
+        hrmsFetch<{ items: PayrollAdjustment[] }>(`/payroll-adjustments?periodYm=${encodeURIComponent(periodYm)}`),
+        hrmsFetch<{ items: PayslipRow[] }>(`/payslips?periodYm=${encodeURIComponent(periodYm)}`),
+        hrmsFetch<{ items: TaxDeclaration[] }>('/tax-declarations'),
+        hrmsFetch<{ items: FnfSettlement[] }>('/fnf-settlements'),
+        hrmsFetch<{ items: ExpenseClaim[] }>('/expenses'),
+        hrmsFetch<{ items: LoanAdvance[] }>('/loans'),
+        hrmsFetch<{ items: PerfRow[] }>('/performance'),
+        hrmsFetch<{ items: AppraisalCycle[] }>('/appraisal-cycles'),
+        hrmsFetch<{ items: AppraisalGoal[] }>('/appraisal-goals'),
+        hrmsFetch<{ items: AppraisalRow[] }>('/appraisals'),
+        hrmsFetch<{ items: AssetItem[] }>('/assets'),
+        hrmsFetch<{ items: HelpdeskTicket[] }>('/helpdesk'),
+        hrmsFetch<{ items: AnnouncementItem[] }>('/announcements'),
+        hrmsFetch<HrmsSettings>('/settings'),
       ]);
-      setDepartments(d.items ?? []);
-      setEmployees(e.items ?? []);
-      setLeaves(l.items ?? []);
-      setHolidays(h.items ?? []);
-      setLeaveTypes(lt.items ?? []);
-      setPerformance(p.items ?? []);
+
+      setKpis(kpiRes);
+      setAbsentRows(absentRes.items ?? []);
+      setDepartments(deptRes.items ?? []);
+      setEmployees(empRes.items ?? []);
+      setOnboardingTasks(taskRes.items ?? []);
+      setDocs(docRes.items ?? []);
+      setLetters(letterRes.items ?? []);
+      setShifts(shiftRes.items ?? []);
+      setHolidays(holRes.items ?? []);
+      setLeaveTypes(ltRes.items ?? []);
+      setLeaveBalances(lbRes.items ?? []);
+      setLeaves(leaveRes.items ?? []);
+      setCompOffs(coRes.items ?? []);
+      setAttendance(attRes.items ?? []);
+      setMonthlyAtt(monRes);
+      setSalaryStructures(salRes.items ?? []);
+      setAdjustments(adjRes.items ?? []);
+      setPayslips(slipRes.items ?? []);
+      setTaxDeclarations(taxRes.items ?? []);
+      setFnfList(fnfRes.items ?? []);
+      setExpenses(expRes.items ?? []);
+      setLoans(loanRes.items ?? []);
+      setPerformance(perfRes.items ?? []);
+      setCycles(cycRes.items ?? []);
+      setGoals(goalRes.items ?? []);
+      setAppraisals(apprRes.items ?? []);
+      setAssets(assetRes.items ?? []);
+      setTickets(tktRes.items ?? []);
+      setAnnouncements(annRes.items ?? []);
+      setSettings(setRes);
+    } catch (err) {
+      setMsg((err as Error).message);
     } finally {
       setLoading(false);
     }
-  }
+  }, [absentDate, periodYm]);
 
   useEffect(() => {
     void loadAll();
-  }, []);
-
-  async function handleAddDepartment(e: React.FormEvent) {
-    e.preventDefault();
-    const res = await fetch('/api/erp/hrms/departments', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ code: deptCode, name: deptName }),
-    });
-    if (res.ok) {
-      setDeptCode('');
-      setDeptName('');
-      setMsg('Department created');
-      await loadAll();
-    }
-  }
-
-  async function handleAddEmployee(e: React.FormEvent) {
-    e.preventDefault();
-    const res = await fetch('/api/erp/hrms/employees', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ employeeCode: empCode, fullName, workEmail, designation, departmentId: deptId || null }),
-    });
-    if (res.ok) {
-      setEmpCode('');
-      setFullName('');
-      setWorkEmail('');
-      setDesignation('');
-      setMsg('Employee onboarded');
-      await loadAll();
-    }
-  }
-
-  async function handleMarkAttendance(e: React.FormEvent) {
-    e.preventDefault();
-    if (!attEmpId) return;
-    const res = await fetch('/api/erp/hrms/attendance', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ employeeId: attEmpId, workDate: attDate, status: attStatus }),
-    });
-    if (res.ok) setMsg('Attendance recorded');
-  }
-
-  async function handleReviewLeave(id: string, status: 'approved' | 'rejected') {
-    const res = await fetch(`/api/erp/hrms/leaves/${id}/review`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ status }),
-    });
-    if (res.ok) {
-      setMsg(`Leave ${status}`);
-      await loadAll();
-    }
-  }
+  }, [loadAll]);
 
   return (
-    <div className="erp-page">
-      <div className="erp-head">
+    <div className="erp-page hrms-shell-page">
+      <div className="hrms-header">
         <div>
-          <h1 className="erp-title">HRMS &amp; Workforce</h1>
-          <p className="erp-sub">
-            Employee master, departments, attendance, leaves, holidays &amp; operational performance.
-          </p>
+          <span className="hrms-eyebrow">People · Time · Payroll · Compliance</span>
+          <h1>HRMS & Workforce Suite</h1>
         </div>
-        {msg && <span className="erp-badge erp-badge-green">{msg}</span>}
-      </div>
-
-      <div className="erp-tabs">
-        {(['employees', 'attendance', 'leaves', 'holidays', 'performance'] as const).map((t) => (
-          <button key={t} onClick={() => setTab(t)} className={`erp-tab ${tab === t ? 'active' : ''}`}>
-            {t}
+        <div className="hrms-inline-actions">
+          {msg && (
+            <span className="hrms-toast" onClick={() => setMsg('')}>
+              {msg} ✕
+            </span>
+          )}
+          <button type="button" className="erp-btn-secondary" onClick={() => void loadAll()} disabled={loading}>
+            {loading ? 'Refreshing...' : 'Refresh'}
           </button>
-        ))}
+        </div>
       </div>
 
-      {loading ? (
-        <div className="erp-sub">Loading HRMS data...</div>
-      ) : (
-        <>
-          {tab === 'employees' && (
-            <div className="erp-grid-2">
-              <div className="erp-card">
-                <div className="erp-card-head">Employees ({employees.length})</div>
-                <div className="erp-table-wrap">
-                  <table className="erp-table">
-                    <thead>
-                      <tr>
-                        <th>Code</th>
-                        <th>Name</th>
-                        <th>Designation</th>
-                        <th>Department</th>
-                        <th>Status</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {employees.length === 0 ? (
-                        <tr>
-                          <td colSpan={5} style={{ textAlign: 'center', color: 'var(--neutral-700)', padding: '24px' }}>
-                            No employees onboarded yet.
-                          </td>
-                        </tr>
-                      ) : (
-                        employees.map((emp) => (
-                          <tr key={emp.id}>
-                            <td className="erp-mono">{emp.employeeCode}</td>
-                            <td>
-                              <strong>{emp.fullName}</strong>
-                              <div className="erp-sub">{emp.workEmail}</div>
-                            </td>
-                            <td>{emp.designation || '—'}</td>
-                            <td>{emp.departmentName || '—'}</td>
-                            <td>
-                              <span className="erp-badge erp-badge-gray">{emp.employmentStatus}</span>
-                            </td>
-                          </tr>
-                        ))
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-                <form onSubmit={handleAddEmployee} className="erp-card">
-                  <div className="erp-card-head">Onboard Employee</div>
-                  <div className="erp-card-body erp-form">
-                    <input required placeholder="Employee Code (e.g. EMP-001)" value={empCode} onChange={(e) => setEmpCode(e.target.value)} className="erp-input" />
-                    <input required placeholder="Full Name" value={fullName} onChange={(e) => setFullName(e.target.value)} className="erp-input" />
-                    <input type="email" placeholder="Work Email" value={workEmail} onChange={(e) => setWorkEmail(e.target.value)} className="erp-input" />
-                    <input placeholder="Designation (e.g. Site Engineer)" value={designation} onChange={(e) => setDesignation(e.target.value)} className="erp-input" />
-                    <select value={deptId} onChange={(e) => setDeptId(e.target.value)} className="erp-select">
-                      <option value="">Select Department</option>
-                      {departments.map((d) => (
-                        <option key={d.id} value={d.id}>
-                          {d.name}
-                        </option>
-                      ))}
-                    </select>
-                    <button type="submit" className="erp-btn erp-btn-primary">
-                      Add Employee
-                    </button>
-                  </div>
-                </form>
-
-                <form onSubmit={handleAddDepartment} className="erp-card">
-                  <div className="erp-card-head">Create Department</div>
-                  <div className="erp-card-body erp-form">
-                    <input required placeholder="Code (e.g. MEP)" value={deptCode} onChange={(e) => setDeptCode(e.target.value)} className="erp-input" />
-                    <input required placeholder="Department Name" value={deptName} onChange={(e) => setDeptName(e.target.value)} className="erp-input" />
-                    <button type="submit" className="erp-btn">
-                      Add Department
-                    </button>
-                  </div>
-                </form>
-              </div>
-            </div>
-          )}
-
-          {tab === 'attendance' && (
-            <form onSubmit={handleMarkAttendance} className="erp-card" style={{ maxWidth: '480px' }}>
-              <div className="erp-card-head">Mark Daily Attendance</div>
-              <div className="erp-card-body erp-form">
-                <select required value={attEmpId} onChange={(e) => setAttEmpId(e.target.value)} className="erp-select">
-                  <option value="">Select Employee</option>
-                  {employees.map((e) => (
-                    <option key={e.id} value={e.id}>
-                      {e.employeeCode} — {e.fullName}
-                    </option>
-                  ))}
-                </select>
-                <input type="date" value={attDate} onChange={(e) => setAttDate(e.target.value)} className="erp-input" />
-                <select value={attStatus} onChange={(e) => setAttStatus(e.target.value as typeof attStatus)} className="erp-select">
-                  <option value="present">Present</option>
-                  <option value="half_day">Half Day</option>
-                  <option value="absent">Absent</option>
-                  <option value="on_leave">On Leave</option>
-                </select>
-                <button type="submit" className="erp-btn erp-btn-primary">
-                  Save Attendance
+      <div className="hrms-layout">
+        <aside className="hrms-sidebar" aria-label="HRMS sections">
+          {NAV_GROUPS.map((group) => (
+            <div key={group.label} className="hrms-nav-group">
+              <div className="hrms-nav-group-label">{group.label}</div>
+              {group.items.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={`hrms-nav-item ${tab === item.id ? 'is-active' : ''}`}
+                  onClick={() => setTab(item.id)}
+                >
+                  {item.label}
                 </button>
-              </div>
-            </form>
-          )}
+              ))}
+            </div>
+          ))}
+        </aside>
 
+        <main className="hrms-main">
+          {tab === 'dashboard' && (
+            <HrmsDashboardSection
+              kpis={kpis}
+              absentRows={absentRows}
+              absentDate={absentDate}
+              onAbsentDateChange={setAbsentDate}
+              onNavigate={setTab}
+            />
+          )}
+          {tab === 'directory' && (
+            <DirectorySection
+              employees={employees}
+              departments={departments}
+              shifts={shifts}
+              onRefresh={loadAll}
+              onMessage={setMsg}
+            />
+          )}
+          {tab === 'org_chart' && <OrgChartSection employees={employees} departments={departments} />}
+          {tab === 'onboarding' && (
+            <OnboardingSection tasks={onboardingTasks} employees={employees} onRefresh={loadAll} onMessage={setMsg} />
+          )}
+          {tab === 'documents' && (
+            <DocumentsSection docs={docs} employees={employees} onRefresh={loadAll} onMessage={setMsg} />
+          )}
+          {tab === 'letters' && (
+            <LettersSection letters={letters} employees={employees} onRefresh={loadAll} onMessage={setMsg} />
+          )}
+          {tab === 'attendance' && (
+            <AttendanceSection
+              employees={employees}
+              attendance={attendance}
+              monthly={monthlyAtt}
+              periodYm={periodYm}
+              onPeriodYmChange={setPeriodYm}
+              onRefresh={loadAll}
+              onMessage={setMsg}
+            />
+          )}
+          {tab === 'shifts_holidays' && (
+            <ShiftsAndHolidaysSection shifts={shifts} holidays={holidays} onRefresh={loadAll} onMessage={setMsg} />
+          )}
           {tab === 'leaves' && (
-            <div className="erp-card">
-              <div className="erp-card-head">Leave Requests (Types configured: {leaveTypes.length})</div>
-              <div className="erp-table-wrap">
-                <table className="erp-table">
-                  <thead>
-                    <tr>
-                      <th>Employee</th>
-                      <th>Type</th>
-                      <th>Dates</th>
-                      <th>Days</th>
-                      <th>Status</th>
-                      <th>Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {leaves.length === 0 ? (
-                      <tr>
-                        <td colSpan={6} style={{ textAlign: 'center', color: 'var(--neutral-700)', padding: '24px' }}>
-                          No leave requests recorded.
-                        </td>
-                      </tr>
-                    ) : (
-                      leaves.map((l) => (
-                        <tr key={l.id}>
-                          <td><strong>{l.employeeName}</strong></td>
-                          <td>{l.leaveTypeName}</td>
-                          <td className="erp-mono">{l.startDate} → {l.endDate}</td>
-                          <td>{l.daysCount}</td>
-                          <td><span className="erp-badge erp-badge-gray">{l.status}</span></td>
-                          <td>
-                            {l.status === 'pending' && (
-                              <div className="erp-actions">
-                                <button onClick={() => handleReviewLeave(l.id, 'approved')} className="erp-btn erp-btn-sm erp-btn-success">
-                                  Approve
-                                </button>
-                                <button onClick={() => handleReviewLeave(l.id, 'rejected')} className="erp-btn erp-btn-sm erp-btn-danger">
-                                  Reject
-                                </button>
-                              </div>
-                            )}
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
+            <LeavesAndCompOffSection
+              employees={employees}
+              leaveTypes={leaveTypes}
+              leaveBalances={leaveBalances}
+              leaves={leaves}
+              compOffs={compOffs}
+              onRefresh={loadAll}
+              onMessage={setMsg}
+            />
           )}
-
-          {tab === 'holidays' && (
-            <div className="erp-card">
-              <div className="erp-card-head">Holiday Calendar</div>
-              <div className="erp-card-body">
-                {holidays.length === 0 ? (
-                  <div className="erp-sub">No holidays configured yet.</div>
-                ) : (
-                  <div className="erp-table-wrap">
-                  <table className="erp-table">
-                    <tbody>
-                      {holidays.map((h) => (
-                        <tr key={h.id}>
-                          <td><strong>{h.name}</strong></td>
-                          <td className="erp-mono" style={{ textAlign: 'right' }}>{h.holidayDate}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                  </div>
-                )}
-              </div>
-            </div>
+          {tab === 'payroll' && (
+            <PayrollSection
+              employees={employees}
+              salaryStructures={salaryStructures}
+              adjustments={adjustments}
+              payslips={payslips}
+              periodYm={periodYm}
+              onPeriodYmChange={setPeriodYm}
+              onRefresh={loadAll}
+              onMessage={setMsg}
+            />
           )}
-
-          {tab === 'performance' && (
-            <div className="erp-card">
-              <div className="erp-card-head">Operational Performance Summary</div>
-              <div className="erp-table-wrap">
-                <table className="erp-table">
-                  <thead>
-                    <tr>
-                      <th>Employee</th>
-                      <th>Assigned</th>
-                      <th>Completed</th>
-                      <th>Delayed</th>
-                      <th>Avg Progress</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {performance.map((p) => (
-                      <tr key={p.employeeId}>
-                        <td>
-                          <strong>{p.fullName}</strong> <span className="erp-mono">({p.employeeCode})</span>
-                        </td>
-                        <td>{p.totalAssigned}</td>
-                        <td style={{ color: '#166534' }}>{p.completedCount}</td>
-                        <td style={{ color: '#b91c1c' }}>{p.delayedCount}</td>
-                        <td>{p.avgProgressPct ?? 0}%</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
+          {tab === 'tax_fnf' && (
+            <TaxAndFnfSection
+              employees={employees}
+              taxDeclarations={taxDeclarations}
+              fnfList={fnfList}
+              periodYm={periodYm}
+              onRefresh={loadAll}
+              onMessage={setMsg}
+            />
           )}
-        </>
-      )}
+          {tab === 'expenses_loans' && (
+            <ExpensesAndLoansSection
+              employees={employees}
+              expenses={expenses}
+              loans={loans}
+              onRefresh={loadAll}
+              onMessage={setMsg}
+            />
+          )}
+          {tab === 'pms' && (
+            <PmsSection
+              employees={employees}
+              performance={performance}
+              cycles={cycles}
+              goals={goals}
+              appraisals={appraisals}
+              onRefresh={loadAll}
+              onMessage={setMsg}
+            />
+          )}
+          {(tab === 'assets' || tab === 'helpdesk') && (
+            <AssetsAndHelpdeskSection
+              mode={tab}
+              employees={employees}
+              assets={assets}
+              tickets={tickets}
+              onRefresh={loadAll}
+              onMessage={setMsg}
+            />
+          )}
+          {(tab === 'announcements' || tab === 'settings') && (
+            <AnnouncementsAndSettingsSection
+              mode={tab}
+              announcements={announcements}
+              settings={settings}
+              onRefresh={loadAll}
+              onMessage={setMsg}
+            />
+          )}
+        </main>
+      </div>
     </div>
   );
 }
