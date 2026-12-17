@@ -112,6 +112,36 @@ export default function InvoiceOcrPage() {
 
       {msg && <div className="erp-notice">{msg}</div>}
 
+      <div className="erp-kpis">
+        <div className="erp-kpi">
+          <div className="erp-kpi-label">Queued Invoices</div>
+          <div className="erp-kpi-val">{items.length}</div>
+        </div>
+        <div className="erp-kpi">
+          <div className="erp-kpi-label">Pending Review</div>
+          <div className="erp-kpi-val" style={{ color: '#92400e' }}>{items.filter((i) => i.matchStatus !== 'approved' && i.matchStatus !== 'rejected').length}</div>
+        </div>
+        <div className="erp-kpi">
+          <div className="erp-kpi-label">Approved</div>
+          <div className="erp-kpi-val" style={{ color: '#166534' }}>{items.filter((i) => i.matchStatus === 'approved').length}</div>
+        </div>
+        <div className="erp-kpi">
+          <div className="erp-kpi-label">Total Extracted</div>
+          <div className="erp-kpi-val">₹{Math.round(items.reduce((a, i) => a + Number(i.totalPaise || 0), 0) / 100).toLocaleString('en-IN')}</div>
+        </div>
+      </div>
+
+      <div className="erp-dropzone">
+        <div>
+          <strong style={{ fontSize: 14 }}>Upload Vendor GST Invoice (PDF, PNG, JPG)</strong>
+          <div className="erp-sub">AI extracts GSTIN, invoice number, taxable value, CGST/SGST/IGST &amp; matches against PO/GRN.</div>
+        </div>
+        <label className="erp-btn erp-btn-primary">
+          {busy ? 'Extracting...' : 'Select Invoice File'}
+          <input type="file" accept=".pdf,image/*" onChange={handleFileUpload} style={{ display: 'none' }} disabled={busy} />
+        </label>
+      </div>
+
       <div className="erp-card">
         <div className="erp-table-wrap">
           <table className="erp-table">

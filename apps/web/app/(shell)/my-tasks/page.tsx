@@ -34,6 +34,7 @@ interface MyTasksResponse {
 export default function MyTasksPage() {
   const [data, setData] = useState<MyTasksResponse | null>(null);
   const [bucket, setBucket] = useState<'today' | 'overdue' | 'needsDpr' | 'upcoming' | 'blocked'>('today');
+  const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -43,7 +44,18 @@ export default function MyTasksPage() {
       .finally(() => setLoading(false));
   }, []);
 
-  const items = data ? data[bucket] ?? [] : [];
+  const rawItems = data ? data[bucket] ?? [] : [];
+  const items = search.trim()
+    ? rawItems.filter((t) => {
+        const q = search.toLowerCase();
+        return (
+          t.name.toLowerCase().includes(q) ||
+          t.activityCode.toLowerCase().includes(q) ||
+          t.projectName.toLowerCase().includes(q) ||
+          t.projectCode.toLowerCase().includes(q)
+        );
+      })
+    : rawItems;
 
   return (
     <div className="erp-page">
@@ -85,6 +97,17 @@ export default function MyTasksPage() {
       )}
 
       <div className="erp-card">
+        <div className="erp-card-head erp-toolbar">
+          <span>Assigned Activities ({items.length})</span>
+          <input
+            type="search"
+            placeholder="Search project or activity..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="erp-input"
+            style={{ width: '220px' }}
+          />
+        </div>
         <div className="erp-table-wrap">
           {loading ? (
             <div className="erp-card-body erp-sub">Loading assigned schedule activities...</div>
@@ -108,38 +131,47 @@ export default function MyTasksPage() {
                     </td>
                   </tr>
                 ) : (
-                  items.map((t) => (
-                    <tr key={t.id}>
-                      <td>
-                        <div className="erp-mono">{t.projectCode}</div>
-                        <strong>{t.projectName}</strong>
-                      </td>
-                      <td>
-                        <strong>[{t.activityCode}] {t.name}</strong>
-                        <div className="erp-sub">
-                          {t.departmentName} {t.isCritical ? '· Critical Path' : ''}
-                        </div>
-                      </td>
-                      <td className="erp-mono">
-                        {t.plannedStart} → {t.plannedFinish}
-                      </td>
-                      <td>
-                        {Math.round(t.plannedProgressBp / 100)}% / {Math.round(t.actualProgressBp / 100)}%
-                      </td>
-                      <td>
-                        {t.delayDays > 0 ? (
-                          <span className="erp-badge erp-badge-red">{t.delayDays}d delay</span>
-                        ) : (
-                          <span className="erp-badge erp-badge-green">On track</span>
-                        )}
-                      </td>
-                      <td>
-                        <Link href={`/dpr?projectId=${t.projectId}`} className="erp-btn erp-btn-sm">
-                          {t.dprSubmittedToday ? 'Updated' : 'File DPR'}
-                        </Link>
-                      </td>
-                    </tr>
-                  ))
+                  items.map((t) => {
+                    const actualPct = Math.round(t.actualProgressBp / 100);
+                    const planPct = Math.round(t.plannedProgressBp / 100);
+                    return (
+                      <tr key={t.id}>
+                        <td>
+                          <div className="erp-mono">{t.projectCode}</div>
+                          <strong>{t.projectName}</strong>
+                        </td>
+                        <td>
+                          <strong>[{t.activityCode}] {t.name}</strong>
+                          <div className="erp-sub">
+                            {t.departmentName} {t.isCritical ? '· Critical Path' : ''}
+                          </div>
+                        </td>
+                        <td className="erp-mono">
+                          {t.plannedStart} → {t.plannedFinish}
+                        </td>
+                        <td>
+                          <div className="erp-progress-row">
+                            <div className="erp-progress-track">
+                              <div className={`erp-progress-fill ${t.delayDays > 0 ? 'is-bad' : 'is-ok'}`} style={{ width: `${Math.min(100, actualPct)}%` }} />
+                            </div>
+                            <span className="erp-mono">{actualPct}% / {planPct}%</span>
+                          </div>
+                        </td>
+                        <td>
+                          {t.delayDays > 0 ? (
+                            <span className="erp-badge erp-badge-red">{t.delayDays}d delay</span>
+                          ) : (
+                            <span className="erp-badge erp-badge-green">On track</span>
+                          )}
+                        </td>
+                        <td>
+                          <Link href={`/dpr?projectId=${t.projectId}`} className="erp-btn erp-btn-sm">
+                            {t.dprSubmittedToday ? 'Updated' : 'File DPR'}
+                          </Link>
+                        </td>
+                      </tr>
+                    );
+                  })
                 )}
               </tbody>
             </table>

@@ -1188,4 +1188,65 @@ button.erp-kpi.active {
   .hrms-inline-form > * { flex: 1 1 100% !important; width: 100% !important; }
   .hrms-inline-actions { width: 100%; }
   .hrms-inline-actions > * { flex: 1 1 auto; }
+  .erp-actions > * { flex: 1 1 auto; min-height: 38px; }
+}
+
+@media (max-width: 420px) {
+  .pts-proj-3col { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* ── Shared ERP UI Primitives (Command Centre, DPR, Schedule, OCR, Tasks) ── */
+.erp-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.erp-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--neutral-700);
+}
+
+.erp-progress-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 110px;
+}
+
+.erp-progress-track {
+  flex: 1;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--neutral-200);
+  overflow: hidden;
+}
+
+.erp-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: #8a4b08;
+}
+
+.erp-progress-fill.is-ok { background: #16a34a; }
+.erp-progress-fill.is-bad { background: #dc2626; }
+
+.erp-dropzone {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 16px 18px;
+  border: 1.5px dashed var(--neutral-400);
+  border-radius: 10px;
+  background: var(--neutral-100);
 }

@@ -144,21 +144,30 @@ export default function ScheduleDprPage() {
         <div className="erp-card-head">Daily Progress Entry</div>
         <div className="erp-card-body erp-form">
           <div className="erp-form-row">
-            <select value={projectId} onChange={(e) => setProjectId(e.target.value)} className="erp-select" style={{ flex: 1 }}>
-              {projects.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.code} — {p.name}
-                </option>
-              ))}
-            </select>
-            <select value={employeeId} onChange={(e) => setEmployeeId(e.target.value)} className="erp-select" style={{ flex: 1 }}>
-              {employees.map((e) => (
-                <option key={e.id} value={e.id}>
-                  {e.employeeCode} — {e.fullName}
-                </option>
-              ))}
-            </select>
-            <input type="date" value={reportingDate} onChange={(e) => setReportingDate(e.target.value)} className="erp-input" style={{ width: '160px' }} />
+            <label className="erp-field" style={{ flex: 1 }}>
+              <span>Project</span>
+              <select value={projectId} onChange={(e) => setProjectId(e.target.value)} className="erp-select">
+                {projects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.code} — {p.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="erp-field" style={{ flex: 1 }}>
+              <span>Reported By</span>
+              <select value={employeeId} onChange={(e) => setEmployeeId(e.target.value)} className="erp-select">
+                {employees.map((e) => (
+                  <option key={e.id} value={e.id}>
+                    {e.employeeCode} — {e.fullName}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="erp-field" style={{ width: '170px' }}>
+              <span>Reporting Date</span>
+              <input type="date" value={reportingDate} onChange={(e) => setReportingDate(e.target.value)} className="erp-input" />
+            </label>
           </div>
 
           <div className="erp-table-wrap">

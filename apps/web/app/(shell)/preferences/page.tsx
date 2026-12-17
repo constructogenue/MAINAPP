@@ -69,33 +69,35 @@ export default async function PreferencesPage({ searchParams }: { searchParams: 
               {notSaved ? <InlineMessage tone="bad">Not saved. The setting is as it was; try again.</InlineMessage> : null}
             </div>
           </form>
-          <table className="tbl kbd-table">
-            <thead>
-              <tr>
-                <th>Key</th>
-                <th>Does</th>
-                <th>On</th>
-              </tr>
-            </thead>
-            <tbody>
-              {[
-                ['/', 'Focus the search', p.singleKeyShortcuts],
-                ['?', 'Open the shortcut list', p.singleKeyShortcuts],
-                ['Esc', 'Close the top-most thing — never navigates', true],
-                ['↑ ↓', 'Move the row in a table; between the sidebar’s visible entries', true],
-                ['Enter', 'Open the row', true],
-                ['Space · Shift+↑↓ · Ctrl+A', 'Select a row, extend, select the page', true],
-              ].map(([key, does, on]) => (
-                <tr key={String(key)}>
-                  <td>
-                    <kbd>{key}</kbd>
-                  </td>
-                  <td>{does}</td>
-                  <td>{on === true ? 'On' : 'Off — types itself'}</td>
+          <div className="tbl-wrap">
+            <table className="tbl kbd-table">
+              <thead>
+                <tr>
+                  <th>Key</th>
+                  <th>Does</th>
+                  <th>On</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {[
+                  ['/', 'Focus the search', p.singleKeyShortcuts],
+                  ['?', 'Open the shortcut list', p.singleKeyShortcuts],
+                  ['Esc', 'Close the top-most thing — never navigates', true],
+                  ['↑ ↓', 'Move the row in a table; between the sidebar’s visible entries', true],
+                  ['Enter', 'Open the row', true],
+                  ['Space · Shift+↑↓ · Ctrl+A', 'Select a row, extend, select the page', true],
+                ].map(([key, does, on]) => (
+                  <tr key={String(key)}>
+                    <td>
+                      <kbd>{key}</kbd>
+                    </td>
+                    <td>{does}</td>
+                    <td>{on === true ? 'On' : 'Off — types itself'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
           <p className="muted">Approve and Decline have no shortcut. A decision is never a single keystroke.</p>
         </div>
       </Section>

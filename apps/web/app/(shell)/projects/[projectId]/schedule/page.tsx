@@ -143,6 +143,25 @@ export default function ProjectSchedulePage({ params }: { params: Promise<{ proj
 
       {msg && <div className="erp-notice">{msg}</div>}
 
+      <div className="erp-kpis">
+        <div className="erp-kpi">
+          <div className="erp-kpi-label">Total Activities</div>
+          <div className="erp-kpi-val">{activities.length}</div>
+        </div>
+        <div className="erp-kpi">
+          <div className="erp-kpi-label">Critical Path</div>
+          <div className="erp-kpi-val" style={{ color: '#b91c1c' }}>{activities.filter((a) => a.isCritical).length}</div>
+        </div>
+        <div className="erp-kpi">
+          <div className="erp-kpi-label">Completed</div>
+          <div className="erp-kpi-val" style={{ color: '#166534' }}>{activities.filter((a) => a.status === 'completed').length}</div>
+        </div>
+        <div className="erp-kpi">
+          <div className="erp-kpi-label">Delayed</div>
+          <div className="erp-kpi-val" style={{ color: '#92400e' }}>{activities.filter((a) => a.status === 'delayed').length}</div>
+        </div>
+      </div>
+
       <div className="erp-tabs">
         {(['gantt', 'table', 'kanban', 'milestones', 'critical', 'allocation'] as const).map((v) => (
           <button key={v} onClick={() => setView(v)} className={`erp-tab ${view === v ? 'active' : ''}`}>
@@ -244,11 +263,24 @@ export default function ProjectSchedulePage({ params }: { params: Promise<{ proj
       )}
 
       <form onSubmit={handleAddActivity} className="erp-card">
-        <div className="erp-card-body erp-form-row">
-          <input required placeholder="Code (e.g. INT-22)" value={code} onChange={(e) => setCode(e.target.value)} className="erp-input" style={{ width: '140px' }} />
-          <input required placeholder="Activity Name" value={name} onChange={(e) => setName(e.target.value)} className="erp-input" style={{ flex: 1 }} />
-          <input type="date" value={start} onChange={(e) => setStart(e.target.value)} className="erp-input" style={{ width: '150px' }} />
-          <input type="date" value={finish} onChange={(e) => setFinish(e.target.value)} className="erp-input" style={{ width: '150px' }} />
+        <div className="erp-card-head">Add Custom Schedule Activity</div>
+        <div className="erp-card-body erp-form-row" style={{ alignItems: 'flex-end' }}>
+          <label className="erp-field" style={{ width: '140px' }}>
+            <span>Code</span>
+            <input required placeholder="e.g. INT-22" value={code} onChange={(e) => setCode(e.target.value)} className="erp-input" />
+          </label>
+          <label className="erp-field" style={{ flex: 1 }}>
+            <span>Activity Name</span>
+            <input required placeholder="Activity Name" value={name} onChange={(e) => setName(e.target.value)} className="erp-input" />
+          </label>
+          <label className="erp-field" style={{ width: '155px' }}>
+            <span>Planned Start</span>
+            <input type="date" value={start} onChange={(e) => setStart(e.target.value)} className="erp-input" />
+          </label>
+          <label className="erp-field" style={{ width: '155px' }}>
+            <span>Planned Finish</span>
+            <input type="date" value={finish} onChange={(e) => setFinish(e.target.value)} className="erp-input" />
+          </label>
           <button type="submit" className="erp-btn erp-btn-primary">Add Activity</button>
         </div>
       </form>

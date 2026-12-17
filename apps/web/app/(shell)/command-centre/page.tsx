@@ -58,6 +58,8 @@ export default function CommandCentrePage() {
   const [data, setData] = useState<CommandCentreData | null>(null);
   const [error, setError] = useState('');
   const [sweepMsg, setSweepMsg] = useState('');
+  const [healthFilter, setHealthFilter] = useState<string>('all');
+  const [query, setQuery] = useState('');
 
   async function load() {
     setError('');
@@ -97,6 +99,14 @@ export default function CommandCentrePage() {
   }
 
   const s = data.summary;
+  const filteredProjects = data.projectHealth.filter((p) => {
+    if (healthFilter !== 'all' && p.health !== healthFilter) return false;
+    if (query.trim()) {
+      const q = query.toLowerCase();
+      return p.name.toLowerCase().includes(q) || p.code.toLowerCase().includes(q);
+    }
+    return true;
+  });
 
   return (
     <div className="erp-page">
@@ -117,22 +127,22 @@ export default function CommandCentrePage() {
       {sweepMsg && <div className="erp-notice">{sweepMsg}</div>}
 
       <div className="erp-kpis">
-        <div className="erp-kpi">
+        <button type="button" onClick={() => setHealthFilter('all')} className={`erp-kpi ${healthFilter === 'all' ? 'active' : ''}`}>
           <div className="erp-kpi-label">Active Projects</div>
           <div className="erp-kpi-val">{s.totalActiveProjects}</div>
-        </div>
-        <div className="erp-kpi">
+        </button>
+        <button type="button" onClick={() => setHealthFilter('on_track')} className={`erp-kpi ${healthFilter === 'on_track' ? 'active' : ''}`}>
           <div className="erp-kpi-label">On Track / Ahead</div>
           <div className="erp-kpi-val" style={{ color: '#166534' }}>{s.onSchedule + s.ahead}</div>
-        </div>
-        <div className="erp-kpi">
+        </button>
+        <button type="button" onClick={() => setHealthFilter('at_risk')} className={`erp-kpi ${healthFilter === 'at_risk' ? 'active' : ''}`}>
           <div className="erp-kpi-label">At Risk</div>
           <div className="erp-kpi-val" style={{ color: '#92400e' }}>{s.atRisk}</div>
-        </div>
-        <div className="erp-kpi">
+        </button>
+        <button type="button" onClick={() => setHealthFilter('delayed')} className={`erp-kpi ${healthFilter === 'delayed' ? 'active' : ''}`}>
           <div className="erp-kpi-label">Delayed</div>
           <div className="erp-kpi-val" style={{ color: '#b91c1c' }}>{s.delayed}</div>
-        </div>
+        </button>
         <div className="erp-kpi">
           <div className="erp-kpi-label">Pending DPRs</div>
           <div className="erp-kpi-val">{s.pendingDprApprovals}</div>
@@ -144,7 +154,27 @@ export default function CommandCentrePage() {
       </div>
 
       <div className="erp-card">
-        <div className="erp-card-head">Project Health &amp; SPI</div>
+        <div className="erp-card-head erp-toolbar">
+          <span>Project Health &amp; SPI ({filteredProjects.length})</span>
+          <div className="erp-actions">
+            <input
+              type="search"
+              placeholder="Search project..."
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              className="erp-input"
+              style={{ width: '190px' }}
+            />
+            <select value={healthFilter} onChange={(e) => setHealthFilter(e.target.value)} className="erp-select" style={{ width: '150px' }}>
+              <option value="all">All Health</option>
+              <option value="on_track">On Track</option>
+              <option value="ahead">Ahead</option>
+              <option value="at_risk">At Risk</option>
+              <option value="delayed">Delayed</option>
+              <option value="not_started">Not Started</option>
+            </select>
+          </div>
+        </div>
         <div className="erp-table-wrap">
           <table className="erp-table">
             <thead>
@@ -159,25 +189,47 @@ export default function CommandCentrePage() {
               </tr>
             </thead>
             <tbody>
-              {data.projectHealth.map((p) => (
-                <tr key={p.projectId}>
-                  <td>
-                    <Link href={`/projects/${p.projectId}/schedule`} className="erp-link">
-                      {p.code} — {p.name}
-                    </Link>
+              {filteredProjects.length === 0 ? (
+                <tr>
+                  <td colSpan={7} style={{ textAlign: 'center', color: 'var(--neutral-700)', padding: '24px' }}>
+                    No projects match the selected health filter.
                   </td>
-                  <td>
-                    <span className={HEALTH_CLASS[p.health] ?? 'erp-badge erp-badge-gray'}>
-                      {p.health.replace('_', ' ')}
-                    </span>
-                  </td>
-                  <td>{p.weightedPlannedPct}%</td>
-                  <td>{p.weightedActualPct}%</td>
-                  <td className="erp-mono">{p.spi ?? '—'}</td>
-                  <td className="erp-mono">{p.forecastHandover ?? '—'}</td>
-                  <td style={{ color: p.delayedCount > 0 ? '#b91c1c' : undefined }}>{p.delayedCount}</td>
                 </tr>
-              ))}
+              ) : (
+                filteredProjects.map((p) => (
+                  <tr key={p.projectId}>
+                    <td>
+                      <Link href={`/projects/${p.projectId}/schedule`} className="erp-link">
+                        {p.code} — {p.name}
+                      </Link>
+                    </td>
+                    <td>
+                      <span className={HEALTH_CLASS[p.health] ?? 'erp-badge erp-badge-gray'}>
+                        {p.health.replace('_', ' ')}
+                      </span>
+                    </td>
+                    <td>
+                      <div className="erp-progress-row">
+                        <div className="erp-progress-track">
+                          <div className="erp-progress-fill" style={{ width: `${Math.min(100, p.weightedPlannedPct)}%` }} />
+                        </div>
+                        <span className="erp-mono">{p.weightedPlannedPct}%</span>
+                      </div>
+                    </td>
+                    <td>
+                      <div className="erp-progress-row">
+                        <div className="erp-progress-track">
+                          <div className={`erp-progress-fill ${p.health === 'delayed' ? 'is-bad' : 'is-ok'}`} style={{ width: `${Math.min(100, p.weightedActualPct)}%` }} />
+                        </div>
+                        <span className="erp-mono">{p.weightedActualPct}%</span>
+                      </div>
+                    </td>
+                    <td className="erp-mono">{p.spi ?? '—'}</td>
+                    <td className="erp-mono">{p.forecastHandover ?? '—'}</td>
+                    <td style={{ color: p.delayedCount > 0 ? '#b91c1c' : undefined, fontWeight: p.delayedCount > 0 ? 700 : 400 }}>{p.delayedCount}</td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>
