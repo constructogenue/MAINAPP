@@ -14,6 +14,13 @@ import {
   type ShiftItem,
 } from '../types';
 
+function attBadge(status: string): string {
+  if (status === 'present') return 'erp-badge erp-badge-green';
+  if (status === 'absent') return 'erp-badge erp-badge-red';
+  if (status === 'half_day' || status === 'on_leave') return 'erp-badge erp-badge-amber';
+  return 'erp-badge erp-badge-blue';
+}
+
 export function AttendanceSection({
   employees,
   attendance,
@@ -64,60 +71,64 @@ export function AttendanceSection({
 
   return (
     <div className="hrms-stack">
-      <section className="card hrms-card">
-        <h3>Daily Attendance Log</h3>
-        <form className="hrms-inline-form" onSubmit={mark}>
-          <select className="erp-select" value={employeeId || employees[0]?.id || ''} onChange={(e) => setEmployeeId(e.target.value)}>
-            {employees.map((e) => <option key={e.id} value={e.id}>{e.fullName} ({e.employeeCode})</option>)}
-          </select>
-          <input type="date" className="erp-input" value={workDate} onChange={(e) => setWorkDate(e.target.value)} />
-          <select className="erp-select" value={status} onChange={(e) => setStatus(e.target.value)}>
-            <option value="present">Present</option>
-            <option value="half_day">Half Day</option>
-            <option value="absent">Absent</option>
-            <option value="on_leave">On Leave</option>
-            <option value="holiday">Holiday</option>
-            <option value="week_off">Week Off</option>
-          </select>
-          <input className="erp-input" placeholder="Remarks" value={remarks} onChange={(e) => setRemarks(e.target.value)} />
-          <button type="submit" className="erp-btn">Save Attendance</button>
-        </form>
+      <section className="erp-card">
+        <div className="erp-card-head">
+          <span>Daily Attendance Log ({attendance.length})</span>
+        </div>
+        <div className="erp-card-body hrms-stack">
+          <form className="hrms-inline-form" onSubmit={mark}>
+            <select className="erp-select" value={employeeId || employees[0]?.id || ''} onChange={(e) => setEmployeeId(e.target.value)}>
+              {employees.map((e) => <option key={e.id} value={e.id}>{e.fullName} ({e.employeeCode})</option>)}
+            </select>
+            <input type="date" className="erp-input" value={workDate} onChange={(e) => setWorkDate(e.target.value)} />
+            <select className="erp-select" value={status} onChange={(e) => setStatus(e.target.value)}>
+              <option value="present">Present</option>
+              <option value="half_day">Half Day</option>
+              <option value="absent">Absent</option>
+              <option value="on_leave">On Leave</option>
+              <option value="holiday">Holiday</option>
+              <option value="week_off">Week Off</option>
+            </select>
+            <input className="erp-input" placeholder="Remarks" value={remarks} onChange={(e) => setRemarks(e.target.value)} />
+            <button type="submit" className="erp-btn erp-btn-primary">Save Attendance</button>
+          </form>
 
-        <div className="erp-table-wrap">
-          <table className="erp-table">
-            <thead>
-              <tr><th>Date</th><th>Code</th><th>Employee</th><th>Status</th><th>Remarks</th></tr>
-            </thead>
-            <tbody>
-              {attendance.length === 0 ? (
-                <tr><td colSpan={5} className="erp-empty">No attendance logs yet.</td></tr>
-              ) : (
-                attendance.slice(0, 40).map((a) => (
-                  <tr key={a.id}>
-                    <td>{a.workDate}</td>
-                    <td className="erp-mono">{a.employeeCode}</td>
-                    <td>{a.employeeName}</td>
-                    <td><span className={`erp-badge erp-badge-${a.status === 'present' ? 'ok' : a.status === 'absent' ? 'danger' : 'warn'}`}>{a.status}</span></td>
-                    <td>{a.remarks || '—'}</td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+          <div className="erp-table-wrap">
+            <table className="erp-table">
+              <thead>
+                <tr><th>Date</th><th>Code</th><th>Employee</th><th>Status</th><th>Remarks</th></tr>
+              </thead>
+              <tbody>
+                {attendance.length === 0 ? (
+                  <tr><td colSpan={5} style={{ textAlign: 'center', padding: 20, color: 'var(--neutral-600)' }}>No attendance logs yet.</td></tr>
+                ) : (
+                  attendance.slice(0, 40).map((a) => (
+                    <tr key={a.id}>
+                      <td>{a.workDate}</td>
+                      <td className="erp-mono">{a.employeeCode}</td>
+                      <td><strong>{a.employeeName}</strong></td>
+                      <td><span className={attBadge(a.status)}>{a.status.replace('_', ' ')}</span></td>
+                      <td>{a.remarks || '—'}</td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
       </section>
 
-      <section className="card hrms-card">
-        <div className="hrms-section-head">
-          <div>
-            <h3>Monthly Attendance Register ({periodYm})</h3>
-            <p className="erp-muted">
-              {monthly?.locked ? `Locked at ${monthly.lock?.lockedAt?.slice(0, 10)}` : 'Open for edits before payroll run'}
-            </p>
+      <section className="erp-card">
+        <div className="erp-card-head">
+          <div className="hrms-inline-actions">
+            <span>Monthly Attendance Register ({periodYm})</span>
+            <span className={`erp-badge ${monthly?.locked ? 'erp-badge-green' : 'erp-badge-amber'}`}>
+              {monthly?.locked ? `Locked ${monthly.lock?.lockedAt?.slice(0, 10)}` : 'Open'}
+            </span>
           </div>
           <div className="hrms-inline-actions">
-            <input type="month" className="erp-input" value={periodYm} onChange={(e) => onPeriodYmChange(e.target.value)} />
-            <button type="button" className="erp-btn" onClick={lockMonth}>
+            <input type="month" className="erp-input" style={{ width: 'auto' }} value={periodYm} onChange={(e) => onPeriodYmChange(e.target.value)} />
+            <button type="button" className="erp-btn erp-btn-primary erp-btn-sm" onClick={lockMonth}>
               {monthly?.locked ? 'Re-lock Month' : 'Lock Month'}
             </button>
           </div>
@@ -131,11 +142,11 @@ export function AttendanceSection({
               {(monthly?.rows ?? []).map((r) => (
                 <tr key={r.employeeId}>
                   <td className="erp-mono">{r.employeeCode}</td>
-                  <td>{r.fullName}</td>
+                  <td><strong>{r.fullName}</strong></td>
                   <td>{r.departmentName || '—'}</td>
-                  <td>{r.presentDays}</td>
+                  <td><span className="erp-badge erp-badge-green">{r.presentDays}</span></td>
                   <td>{r.halfDays}</td>
-                  <td>{r.absentDays}</td>
+                  <td><span className={`erp-badge ${r.absentDays > 0 ? 'erp-badge-red' : 'erp-badge-gray'}`}>{r.absentDays}</span></td>
                   <td>{r.leaveDays}</td>
                   <td>{r.holidayWeekOffDays}</td>
                 </tr>
@@ -195,69 +206,72 @@ export function ShiftsAndHolidaysSection({
 
   return (
     <div className="hrms-stack">
-      <section className="card hrms-card">
-        <h3>Shift Master</h3>
-        <form className="hrms-inline-form" onSubmit={addShift}>
-          <input required className="erp-input" placeholder="Shift name (e.g. General Site)" value={shiftName} onChange={(e) => setShiftName(e.target.value)} />
-          <input type="time" className="erp-input" value={startTime} onChange={(e) => setStartTime(e.target.value)} />
-          <input type="time" className="erp-input" value={endTime} onChange={(e) => setEndTime(e.target.value)} />
-          <input type="number" className="erp-input" placeholder="Grace mins" value={graceMinutes} onChange={(e) => setGraceMinutes(Number(e.target.value))} />
-          <button type="submit" className="erp-btn">Add Shift</button>
-        </form>
-        <div className="erp-table-wrap">
-          <table className="erp-table">
-            <thead><tr><th>Name</th><th>Timings</th><th>Grace</th><th>Weekly Off</th><th>Actions</th></tr></thead>
-            <tbody>
-              {shifts.length === 0 ? (
-                <tr><td colSpan={5} className="erp-empty">No shifts configured.</td></tr>
-              ) : (
-                shifts.map((s) => (
-                  <tr key={s.id}>
-                    <td><strong>{s.name}</strong></td>
-                    <td>{s.startTime} – {s.endTime}</td>
-                    <td>{s.graceMinutes} mins</td>
-                    <td>{(s.weeklyOffDays ?? []).join(', ')}</td>
-                    <td>
-                      <button type="button" className="erp-btn-danger" onClick={async () => { await hrmsFetch(`/shifts/${s.id}`, { method: 'DELETE' }); await onRefresh(); }}>Delete</button>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+      <section className="erp-card">
+        <div className="erp-card-head">
+          <span>Shift Master ({shifts.length})</span>
+        </div>
+        <div className="erp-card-body hrms-stack">
+          <form className="hrms-inline-form" onSubmit={addShift}>
+            <input required className="erp-input" placeholder="Shift name (e.g. General Site)" value={shiftName} onChange={(e) => setShiftName(e.target.value)} />
+            <input type="time" className="erp-input" value={startTime} onChange={(e) => setStartTime(e.target.value)} />
+            <input type="time" className="erp-input" value={endTime} onChange={(e) => setEndTime(e.target.value)} />
+            <input type="number" className="erp-input" placeholder="Grace mins" value={graceMinutes} onChange={(e) => setGraceMinutes(Number(e.target.value))} />
+            <button type="submit" className="erp-btn erp-btn-primary">Add Shift</button>
+          </form>
+
+          {shifts.length === 0 ? (
+            <p className="erp-sub">No shifts configured yet.</p>
+          ) : (
+            <div className="hrms-shift-grid">
+              {shifts.map((s) => (
+                <div key={s.id} className="hrms-shift-card">
+                  <div className="hrms-section-head">
+                    <strong>{s.name}</strong>
+                    <button type="button" className="erp-btn erp-btn-danger erp-btn-sm" onClick={async () => { await hrmsFetch(`/shifts/${s.id}`, { method: 'DELETE' }); await onRefresh(); }}>Delete</button>
+                  </div>
+                  <div className="erp-mono">{s.startTime} – {s.endTime}</div>
+                  <div className="erp-sub" style={{ margin: 0 }}>Grace: {s.graceMinutes} mins · Off: {(s.weeklyOffDays ?? []).join(', ')}</div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </section>
 
-      <section className="card hrms-card">
-        <h3>Holiday Calendar</h3>
-        <form className="hrms-inline-form" onSubmit={addHoliday}>
-          <input required type="date" className="erp-input" value={holidayDate} onChange={(e) => setHolidayDate(e.target.value)} />
-          <input required className="erp-input" placeholder="Holiday name" value={holidayName} onChange={(e) => setHolidayName(e.target.value)} />
-          <label className="hrms-check">
-            <input type="checkbox" checked={isOptional} onChange={(e) => setIsOptional(e.target.checked)} /> Optional
-          </label>
-          <button type="submit" className="erp-btn">Add Holiday</button>
-        </form>
-        <div className="erp-table-wrap">
-          <table className="erp-table">
-            <thead><tr><th>Date</th><th>Holiday</th><th>Type</th><th>Actions</th></tr></thead>
-            <tbody>
-              {holidays.length === 0 ? (
-                <tr><td colSpan={4} className="erp-empty">No holidays added.</td></tr>
-              ) : (
-                holidays.map((h) => (
-                  <tr key={h.id}>
-                    <td>{h.holidayDate}</td>
-                    <td>{h.name}</td>
-                    <td><span className="erp-badge">{h.isOptional ? 'Optional' : 'Mandatory'}</span></td>
-                    <td>
-                      <button type="button" className="erp-btn-danger" onClick={async () => { await hrmsFetch(`/holidays/${h.id}`, { method: 'DELETE' }); await onRefresh(); }}>Delete</button>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+      <section className="erp-card">
+        <div className="erp-card-head">
+          <span>Holiday Calendar ({holidays.length})</span>
+        </div>
+        <div className="erp-card-body hrms-stack">
+          <form className="hrms-inline-form" onSubmit={addHoliday}>
+            <input required type="date" className="erp-input" value={holidayDate} onChange={(e) => setHolidayDate(e.target.value)} />
+            <input required className="erp-input" placeholder="Holiday name" value={holidayName} onChange={(e) => setHolidayName(e.target.value)} />
+            <label className="hrms-check">
+              <input type="checkbox" checked={isOptional} onChange={(e) => setIsOptional(e.target.checked)} /> Optional
+            </label>
+            <button type="submit" className="erp-btn erp-btn-primary">Add Holiday</button>
+          </form>
+          <div className="erp-table-wrap">
+            <table className="erp-table">
+              <thead><tr><th>Date</th><th>Holiday</th><th>Type</th><th>Actions</th></tr></thead>
+              <tbody>
+                {holidays.length === 0 ? (
+                  <tr><td colSpan={4} style={{ textAlign: 'center', padding: 20, color: 'var(--neutral-600)' }}>No holidays added.</td></tr>
+                ) : (
+                  holidays.map((h) => (
+                    <tr key={h.id}>
+                      <td className="erp-mono">{h.holidayDate}</td>
+                      <td><strong>{h.name}</strong></td>
+                      <td><span className={`erp-badge ${h.isOptional ? 'erp-badge-blue' : 'erp-badge-green'}`}>{h.isOptional ? 'Optional' : 'Mandatory'}</span></td>
+                      <td>
+                        <button type="button" className="erp-btn erp-btn-danger erp-btn-sm" onClick={async () => { await hrmsFetch(`/holidays/${h.id}`, { method: 'DELETE' }); await onRefresh(); }}>Delete</button>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
       </section>
     </div>
@@ -353,121 +367,138 @@ export function LeavesAndCompOffSection({
 
   return (
     <div className="hrms-stack">
-      <section className="card hrms-card">
-        <h3>Apply & Review Leaves</h3>
-        <form className="hrms-inline-form" onSubmit={applyLeave}>
-          <select className="erp-select" value={empId || employees[0]?.id || ''} onChange={(e) => setEmpId(e.target.value)}>
-            {employees.map((e) => <option key={e.id} value={e.id}>{e.fullName}</option>)}
-          </select>
-          <select className="erp-select" value={ltId || leaveTypes[0]?.id || ''} onChange={(e) => setLtId(e.target.value)}>
-            {leaveTypes.map((lt) => <option key={lt.id} value={lt.id}>{lt.name} ({lt.code})</option>)}
-          </select>
-          <input type="date" className="erp-input" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
-          <input type="date" className="erp-input" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
-          <input type="number" step="0.5" min="0.5" className="erp-input" value={daysCount} onChange={(e) => setDaysCount(Number(e.target.value))} />
-          <input className="erp-input" placeholder="Reason" value={reason} onChange={(e) => setReason(e.target.value)} />
-          <button type="submit" className="erp-btn">Apply Leave</button>
-        </form>
+      <section className="erp-card">
+        <div className="erp-card-head">
+          <span>Leave Requests ({leaves.length})</span>
+        </div>
+        <div className="erp-card-body hrms-stack">
+          <form className="hrms-inline-form" onSubmit={applyLeave}>
+            <select className="erp-select" value={empId || employees[0]?.id || ''} onChange={(e) => setEmpId(e.target.value)}>
+              {employees.map((e) => <option key={e.id} value={e.id}>{e.fullName}</option>)}
+            </select>
+            <select className="erp-select" value={ltId || leaveTypes[0]?.id || ''} onChange={(e) => setLtId(e.target.value)}>
+              {leaveTypes.map((lt) => <option key={lt.id} value={lt.id}>{lt.name} ({lt.code})</option>)}
+            </select>
+            <input type="date" className="erp-input" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+            <input type="date" className="erp-input" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
+            <input type="number" step="0.5" min="0.5" className="erp-input" value={daysCount} onChange={(e) => setDaysCount(Number(e.target.value))} />
+            <input className="erp-input" placeholder="Reason" value={reason} onChange={(e) => setReason(e.target.value)} />
+            <button type="submit" className="erp-btn erp-btn-primary">Apply Leave</button>
+          </form>
 
-        <div className="erp-table-wrap">
-          <table className="erp-table">
-            <thead><tr><th>Employee</th><th>Type</th><th>Dates</th><th>Days</th><th>Reason</th><th>Status</th><th>Actions</th></tr></thead>
-            <tbody>
-              {leaves.length === 0 ? (
-                <tr><td colSpan={7} className="erp-empty">No leave requests.</td></tr>
-              ) : (
-                leaves.map((l) => (
-                  <tr key={l.id}>
-                    <td>{l.employeeName}</td>
-                    <td>{l.leaveTypeName}</td>
-                    <td>{l.startDate} → {l.endDate}</td>
-                    <td>{l.daysCount}</td>
-                    <td>{l.reason || '—'}</td>
-                    <td><span className={`erp-badge erp-badge-${l.status === 'approved' ? 'ok' : l.status === 'rejected' ? 'danger' : 'warn'}`}>{l.status}</span></td>
-                    <td className="hrms-actions-cell">
-                      {l.status === 'pending' && (
-                        <>
-                          <button type="button" className="erp-btn-secondary" onClick={() => reviewLeave(l.id, 'approved')}>Approve</button>
-                          <button type="button" className="erp-btn-danger" onClick={() => reviewLeave(l.id, 'rejected')}>Reject</button>
-                        </>
-                      )}
-                      {l.status !== 'cancelled' && (
-                        <button type="button" className="erp-btn-secondary" onClick={() => reviewLeave(l.id, 'cancelled')}>Cancel</button>
-                      )}
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+          <div className="erp-table-wrap">
+            <table className="erp-table">
+              <thead><tr><th>Employee</th><th>Type</th><th>Dates</th><th>Days</th><th>Reason</th><th>Status</th><th>Actions</th></tr></thead>
+              <tbody>
+                {leaves.length === 0 ? (
+                  <tr><td colSpan={7} style={{ textAlign: 'center', padding: 20, color: 'var(--neutral-600)' }}>No leave requests.</td></tr>
+                ) : (
+                  leaves.map((l) => (
+                    <tr key={l.id}>
+                      <td><strong>{l.employeeName}</strong></td>
+                      <td>{l.leaveTypeName}</td>
+                      <td>{l.startDate} → {l.endDate}</td>
+                      <td>{l.daysCount}</td>
+                      <td>{l.reason || '—'}</td>
+                      <td><span className={`erp-badge ${l.status === 'approved' ? 'erp-badge-green' : l.status === 'rejected' ? 'erp-badge-red' : l.status === 'cancelled' ? 'erp-badge-gray' : 'erp-badge-amber'}`}>{l.status}</span></td>
+                      <td className="hrms-actions-cell">
+                        {l.status === 'pending' && (
+                          <>
+                            <button type="button" className="erp-btn erp-btn-success erp-btn-sm" onClick={() => void reviewLeave(l.id, 'approved')}>Approve</button>
+                            <button type="button" className="erp-btn erp-btn-danger erp-btn-sm" onClick={() => void reviewLeave(l.id, 'rejected')}>Reject</button>
+                          </>
+                        )}
+                        {l.status !== 'cancelled' && (
+                          <button type="button" className="erp-btn erp-btn-sm" onClick={() => void reviewLeave(l.id, 'cancelled')}>Cancel</button>
+                        )}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
       </section>
 
-      <section className="card hrms-card">
-        <h3>Compensatory Off Requests</h3>
-        <form className="hrms-inline-form" onSubmit={submitCompOff}>
-          <select className="erp-select" value={coEmpId || employees[0]?.id || ''} onChange={(e) => setCoEmpId(e.target.value)}>
-            {employees.map((e) => <option key={e.id} value={e.id}>{e.fullName}</option>)}
-          </select>
-          <input type="date" className="erp-input" value={coDate} onChange={(e) => setCoDate(e.target.value)} />
-          <input type="number" step="0.5" min="0.5" className="erp-input" value={coDays} onChange={(e) => setCoDays(Number(e.target.value))} />
-          <input className="erp-input" placeholder="Worked holiday/weekend reason" value={coReason} onChange={(e) => setCoReason(e.target.value)} />
-          <button type="submit" className="erp-btn">Request Comp-Off</button>
-        </form>
-        <div className="erp-table-wrap">
-          <table className="erp-table">
-            <thead><tr><th>Employee</th><th>Worked Date</th><th>Days</th><th>Reason</th><th>Status</th><th>Actions</th></tr></thead>
-            <tbody>
-              {compOffs.length === 0 ? (
-                <tr><td colSpan={6} className="erp-empty">No comp-off requests.</td></tr>
-              ) : (
-                compOffs.map((c) => (
-                  <tr key={c.id}>
-                    <td>{c.employeeName}</td>
-                    <td>{c.workedDate}</td>
-                    <td>{c.daysCount}</td>
-                    <td>{c.reason || '—'}</td>
-                    <td><span className={`erp-badge erp-badge-${c.status === 'approved' ? 'ok' : c.status === 'rejected' ? 'danger' : 'warn'}`}>{c.status}</span></td>
-                    <td className="hrms-actions-cell">
-                      {c.status === 'pending' && (
-                        <>
-                          <button type="button" className="erp-btn-secondary" onClick={async () => { await hrmsFetch(`/comp-off/${c.id}/review`, { method: 'POST', body: JSON.stringify({ status: 'approved' }) }); await onRefresh(); }}>Approve</button>
-                          <button type="button" className="erp-btn-danger" onClick={async () => { await hrmsFetch(`/comp-off/${c.id}/review`, { method: 'POST', body: JSON.stringify({ status: 'rejected' }) }); await onRefresh(); }}>Reject</button>
-                        </>
-                      )}
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+      <section className="erp-card">
+        <div className="erp-card-head">
+          <span>Compensatory Off Requests ({compOffs.length})</span>
+        </div>
+        <div className="erp-card-body hrms-stack">
+          <form className="hrms-inline-form" onSubmit={submitCompOff}>
+            <select className="erp-select" value={coEmpId || employees[0]?.id || ''} onChange={(e) => setCoEmpId(e.target.value)}>
+              {employees.map((e) => <option key={e.id} value={e.id}>{e.fullName}</option>)}
+            </select>
+            <input type="date" className="erp-input" value={coDate} onChange={(e) => setCoDate(e.target.value)} />
+            <input type="number" step="0.5" min="0.5" className="erp-input" value={coDays} onChange={(e) => setCoDays(Number(e.target.value))} />
+            <input className="erp-input" placeholder="Worked holiday/weekend reason" value={coReason} onChange={(e) => setCoReason(e.target.value)} />
+            <button type="submit" className="erp-btn erp-btn-primary">Request Comp-Off</button>
+          </form>
+          <div className="erp-table-wrap">
+            <table className="erp-table">
+              <thead><tr><th>Employee</th><th>Worked Date</th><th>Days</th><th>Reason</th><th>Status</th><th>Actions</th></tr></thead>
+              <tbody>
+                {compOffs.length === 0 ? (
+                  <tr><td colSpan={6} style={{ textAlign: 'center', padding: 20, color: 'var(--neutral-600)' }}>No comp-off requests.</td></tr>
+                ) : (
+                  compOffs.map((c) => (
+                    <tr key={c.id}>
+                      <td><strong>{c.employeeName}</strong></td>
+                      <td>{c.workedDate}</td>
+                      <td>{c.daysCount}</td>
+                      <td>{c.reason || '—'}</td>
+                      <td><span className={`erp-badge ${c.status === 'approved' ? 'erp-badge-green' : c.status === 'rejected' ? 'erp-badge-red' : 'erp-badge-amber'}`}>{c.status}</span></td>
+                      <td className="hrms-actions-cell">
+                        {c.status === 'pending' && (
+                          <>
+                            <button type="button" className="erp-btn erp-btn-success erp-btn-sm" onClick={async () => { await hrmsFetch(`/comp-off/${c.id}/review`, { method: 'POST', body: JSON.stringify({ status: 'approved' }) }); await onRefresh(); }}>Approve</button>
+                            <button type="button" className="erp-btn erp-btn-danger erp-btn-sm" onClick={async () => { await hrmsFetch(`/comp-off/${c.id}/review`, { method: 'POST', body: JSON.stringify({ status: 'rejected' }) }); await onRefresh(); }}>Reject</button>
+                          </>
+                        )}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
       </section>
 
-      <section className="card hrms-card">
-        <h3>Leave Types & Employee Balances</h3>
-        <form className="hrms-inline-form" onSubmit={addLeaveType}>
-          <input required className="erp-input" placeholder="Code (CL/SL/EL)" value={ltCode} onChange={(e) => setLtCode(e.target.value)} />
-          <input required className="erp-input" placeholder="Leave Type Name" value={ltName} onChange={(e) => setLtName(e.target.value)} />
-          <input type="number" className="erp-input" placeholder="Annual Quota" value={ltQuota} onChange={(e) => setLtQuota(Number(e.target.value))} />
-          <button type="submit" className="erp-btn">Add Leave Type</button>
-        </form>
-        <div className="erp-table-wrap">
-          <table className="erp-table">
-            <thead><tr><th>Code</th><th>Employee</th><th>Leave Type</th><th>Annual Quota</th><th>Used</th><th>Remaining</th></tr></thead>
-            <tbody>
-              {leaveBalances.slice(0, 30).map((b) => (
-                <tr key={`${b.employeeId}-${b.leaveTypeId}`}>
-                  <td className="erp-mono">{b.employeeCode}</td>
-                  <td>{b.fullName}</td>
-                  <td>{b.leaveTypeName} ({b.leaveTypeCode})</td>
-                  <td>{b.annualQuota}</td>
-                  <td>{b.usedDays}</td>
-                  <td><strong>{b.remainingDays}</strong></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      <section className="erp-card">
+        <div className="erp-card-head">
+          <span>Leave Types & Employee Balances</span>
+        </div>
+        <div className="erp-card-body hrms-stack">
+          <form className="hrms-inline-form" onSubmit={addLeaveType}>
+            <input required className="erp-input" placeholder="Code (CL/SL/EL)" value={ltCode} onChange={(e) => setLtCode(e.target.value)} />
+            <input required className="erp-input" placeholder="Leave Type Name" value={ltName} onChange={(e) => setLtName(e.target.value)} />
+            <input type="number" className="erp-input" placeholder="Annual Quota" value={ltQuota} onChange={(e) => setLtQuota(Number(e.target.value))} />
+            <button type="submit" className="erp-btn erp-btn-primary">Add Leave Type</button>
+          </form>
+          <div className="erp-table-wrap">
+            <table className="erp-table">
+              <thead><tr><th>Code</th><th>Employee</th><th>Leave Type</th><th>Utilization</th><th>Remaining</th></tr></thead>
+              <tbody>
+                {leaveBalances.slice(0, 30).map((b) => {
+                  const pct = b.annualQuota > 0 ? Math.min(100, Math.round((Number(b.usedDays) / b.annualQuota) * 100)) : 0;
+                  return (
+                    <tr key={`${b.employeeId}-${b.leaveTypeId}`}>
+                      <td className="erp-mono">{b.employeeCode}</td>
+                      <td><strong>{b.fullName}</strong></td>
+                      <td>{b.leaveTypeName} ({b.leaveTypeCode})</td>
+                      <td style={{ minWidth: 140 }}>
+                        <div className="hrms-progress-track"><div className="hrms-progress-fill" style={{ width: `${pct}%` }} /></div>
+                        <div className="erp-sub" style={{ margin: '2px 0 0' }}>{b.usedDays} / {b.annualQuota} used</div>
+                      </td>
+                      <td><strong>{b.remainingDays}</strong></td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </div>
       </section>
     </div>

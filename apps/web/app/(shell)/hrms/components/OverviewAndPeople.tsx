@@ -2,8 +2,8 @@
 
 import { useState } from 'react';
 import {
-  hrmsFetch,
   formatInrPaise,
+  hrmsFetch,
   type AbsentRow,
   type DashboardKpis,
   type Department,
@@ -15,12 +15,29 @@ import {
   type ShiftItem,
 } from '../types';
 
+function initialsOf(name: string): string {
+  return name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() ?? '')
+    .join('') || 'E';
+}
+
+function empBadgeClass(status: string): string {
+  if (status === 'active') return 'erp-badge erp-badge-green';
+  if (status === 'separated' || status === 'inactive') return 'erp-badge erp-badge-red';
+  return 'erp-badge erp-badge-amber';
+}
+
 interface OverviewProps {
   kpis: DashboardKpis | null;
   absentRows: AbsentRow[];
   absentDate: string;
   onAbsentDateChange: (d: string) => void;
   onNavigate: (tab: HrmsTab) => void;
+  onRefresh: () => Promise<void>;
+  onMessage: (m: string) => void;
 }
 
 export function HrmsDashboardSection({
@@ -29,11 +46,45 @@ export function HrmsDashboardSection({
   absentDate,
   onAbsentDateChange,
   onNavigate,
+  onRefresh,
+  onMessage,
 }: OverviewProps) {
+  const totalActive = Math.max(1, kpis?.employees.active ?? 0);
+  const pPct = Math.round(((kpis?.attendanceToday.present ?? 0) / totalActive) * 100);
+  const hPct = Math.round(((kpis?.attendanceToday.halfDay ?? 0) / totalActive) * 100);
+  const lPct = Math.round(((kpis?.attendanceToday.onLeave ?? 0) / totalActive) * 100);
+  const aPct = Math.round(((kpis?.attendanceToday.absent ?? 0) / totalActive) * 100);
+
+  async function quickMark(employeeId: string, status: 'present' | 'absent') {
+    try {
+      await hrmsFetch('/attendance', {
+        method: 'POST',
+        body: JSON.stringify({ employeeId, workDate: absentDate, status, remarks: 'Marked from Dashboard' }),
+      });
+      onMessage(`Marked ${status} for ${absentDate}`);
+      await onRefresh();
+    } catch (err) {
+      onMessage((err as Error).message);
+    }
+  }
+
   return (
     <div className="hrms-stack">
+      <div className="hrms-quick-strip">
+        <div>
+          <strong style={{ fontSize: 14 }}>Quick HR Actions</strong>
+          <div className="erp-sub" style={{ marginTop: 2 }}>Jump directly to daily workforce operations</div>
+        </div>
+        <div className="hrms-inline-actions">
+          <button type="button" className="erp-btn erp-btn-primary erp-btn-sm" onClick={() => onNavigate('directory')}>+ Add Employee</button>
+          <button type="button" className="erp-btn erp-btn-sm" onClick={() => onNavigate('attendance')}>Mark Attendance</button>
+          <button type="button" className="erp-btn erp-btn-sm" onClick={() => onNavigate('payroll')}>Run Payroll</button>
+          <button type="button" className="erp-btn erp-btn-sm" onClick={() => onNavigate('letters')}>Issue HR Letter</button>
+        </div>
+      </div>
+
       <div className="hrms-kpi-grid">
-        <button type="button" className="hrms-kpi-card" onClick={() => onNavigate('directory')}>
+        <button type="button" className="hrms-kpi-card hrms-kpi-brand" onClick={() => onNavigate('directory')}>
           <span className="hrms-kpi-label">Total Workforce</span>
           <strong className="hrms-kpi-value">{kpis?.employees.total ?? 0}</strong>
           <span className="hrms-kpi-sub">
@@ -41,7 +92,7 @@ export function HrmsDashboardSection({
           </span>
         </button>
 
-        <button type="button" className="hrms-kpi-card" onClick={() => onNavigate('attendance')}>
+        <button type="button" className="hrms-kpi-card hrms-kpi-ok" onClick={() => onNavigate('attendance')}>
           <span className="hrms-kpi-label">Present Today</span>
           <strong className="hrms-kpi-value">{kpis?.attendanceToday.present ?? 0}</strong>
           <span className="hrms-kpi-sub">
@@ -55,12 +106,12 @@ export function HrmsDashboardSection({
             {(kpis?.attendanceToday.absent ?? 0) + (kpis?.attendanceToday.unmarked ?? 0)}
           </strong>
           <span className="hrms-kpi-sub">
-            {kpis?.attendanceToday.absent ?? 0} marked absent · {kpis?.attendanceToday.unmarked ?? 0} unmarked
+            {kpis?.attendanceToday.absent ?? 0} absent · {kpis?.attendanceToday.unmarked ?? 0} unmarked
           </span>
         </button>
 
-        <button type="button" className="hrms-kpi-card" onClick={() => onNavigate('leaves')}>
-          <span className="hrms-kpi-label">Pending Leave & Comp-Off</span>
+        <button type="button" className="hrms-kpi-card hrms-kpi-info" onClick={() => onNavigate('leaves')}>
+          <span className="hrms-kpi-label">Leave & Comp-Off Queue</span>
           <strong className="hrms-kpi-value">
             {(kpis?.approvals.pendingLeaves ?? 0) + (kpis?.approvals.pendingCompOffs ?? 0)}
           </strong>
@@ -75,38 +126,61 @@ export function HrmsDashboardSection({
             {(kpis?.approvals.pendingExpenses ?? 0) + (kpis?.approvals.pendingLoans ?? 0)}
           </strong>
           <span className="hrms-kpi-sub">
-            {formatInrPaise(kpis?.approvals.pendingExpensePaise)} in expense claims
+            {formatInrPaise(kpis?.approvals.pendingExpensePaise)} in claims
           </span>
         </button>
 
         <button type="button" className="hrms-kpi-card" onClick={() => onNavigate('documents')}>
-          <span className="hrms-kpi-label">Compliance & Helpdesk</span>
+          <span className="hrms-kpi-label">KYC & Helpdesk</span>
           <strong className="hrms-kpi-value">
             {(kpis?.operations.unverifiedDocs ?? 0) + (kpis?.operations.openTickets ?? 0)}
           </strong>
           <span className="hrms-kpi-sub">
-            {kpis?.operations.unverifiedDocs ?? 0} unverified docs · {kpis?.operations.openTickets ?? 0} open tickets
+            {kpis?.operations.unverifiedDocs ?? 0} unverified docs · {kpis?.operations.openTickets ?? 0} tickets
           </span>
         </button>
       </div>
 
-      <section className="card hrms-card">
-        <div className="hrms-section-head">
+      <section className="erp-card">
+        <div className="erp-card-head">
+          <span>Daily Workforce Pulse ({kpis?.date ?? absentDate})</span>
+          <span className="erp-sub" style={{ margin: 0 }}>{kpis?.employees.active ?? 0} Active Staff</span>
+        </div>
+        <div className="erp-card-body">
+          <div className="hrms-pulse-bar" aria-label="Attendance distribution">
+            <div className="hrms-pulse-seg-present" style={{ width: `${pPct}%` }} />
+            <div className="hrms-pulse-seg-half" style={{ width: `${hPct}%` }} />
+            <div className="hrms-pulse-seg-leave" style={{ width: `${lPct}%` }} />
+            <div className="hrms-pulse-seg-absent" style={{ width: `${aPct}%` }} />
+          </div>
+          <div className="hrms-pulse-legend">
+            <span><i className="hrms-dot" style={{ background: '#16a34a' }} />Present: <strong>{kpis?.attendanceToday.present ?? 0}</strong></span>
+            <span><i className="hrms-dot" style={{ background: '#2563eb' }} />Half Day: <strong>{kpis?.attendanceToday.halfDay ?? 0}</strong></span>
+            <span><i className="hrms-dot" style={{ background: '#d97706' }} />On Leave: <strong>{kpis?.attendanceToday.onLeave ?? 0}</strong></span>
+            <span><i className="hrms-dot" style={{ background: '#dc2626' }} />Absent: <strong>{kpis?.attendanceToday.absent ?? 0}</strong></span>
+            <span><i className="hrms-dot" style={{ background: '#cbd5e1' }} />Unmarked: <strong>{kpis?.attendanceToday.unmarked ?? 0}</strong></span>
+          </div>
+        </div>
+      </section>
+
+      <section className="erp-card">
+        <div className="erp-card-head">
           <div>
-            <h3>Absent & Unmarked Employee Report</h3>
-            <p className="erp-muted">
-              Employees with no attendance log or marked absent / on leave for {absentDate}.
-            </p>
+            <span>Absent & Unmarked Employee Report</span>
+            <span className="erp-sub" style={{ marginLeft: 10 }}>
+              {absentRows.length} staff unaccounted or absent on {absentDate}
+            </span>
           </div>
           <div className="hrms-inline-actions">
             <input
               type="date"
               className="erp-input"
+              style={{ width: 'auto' }}
               value={absentDate}
               onChange={(e) => onAbsentDateChange(e.target.value)}
             />
-            <button type="button" className="erp-btn-secondary" onClick={() => onNavigate('attendance')}>
-              Open Attendance
+            <button type="button" className="erp-btn erp-btn-sm" onClick={() => onNavigate('attendance')}>
+              Full Register
             </button>
           </div>
         </div>
@@ -114,36 +188,47 @@ export function HrmsDashboardSection({
           <table className="erp-table">
             <thead>
               <tr>
-                <th>Code</th>
                 <th>Employee</th>
                 <th>Department</th>
-                <th>Designation</th>
                 <th>Status</th>
                 <th>Approved Leave</th>
                 <th>Remarks</th>
+                <th>Quick Action</th>
               </tr>
             </thead>
             <tbody>
               {absentRows.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="erp-empty">
+                  <td colSpan={6} style={{ textAlign: 'center', padding: 24, color: 'var(--neutral-600)' }}>
                     All active employees are accounted for on {absentDate}.
                   </td>
                 </tr>
               ) : (
                 absentRows.map((r) => (
                   <tr key={r.employeeId}>
-                    <td className="erp-mono">{r.employeeCode}</td>
-                    <td>{r.fullName}</td>
-                    <td>{r.departmentName || '—'}</td>
-                    <td>{r.designation || '—'}</td>
                     <td>
-                      <span className={`erp-badge erp-badge-${r.attendanceStatus === 'absent' ? 'danger' : 'warn'}`}>
+                      <div className="hrms-emp-cell">
+                        <span className="hrms-avatar">{initialsOf(r.fullName)}</span>
+                        <div>
+                          <strong>{r.fullName}</strong>
+                          <div className="erp-sub" style={{ margin: 0 }}>{r.employeeCode} · {r.designation || 'Staff'}</div>
+                        </div>
+                      </div>
+                    </td>
+                    <td>{r.departmentName || '—'}</td>
+                    <td>
+                      <span className={`erp-badge ${r.attendanceStatus === 'absent' ? 'erp-badge-red' : 'erp-badge-amber'}`}>
                         {r.attendanceStatus}
                       </span>
                     </td>
-                    <td>{r.hasApprovedLeave ? 'Yes' : 'No'}</td>
+                    <td>{r.hasApprovedLeave ? <span className="erp-badge erp-badge-blue">Approved Leave</span> : 'No'}</td>
                     <td>{r.remarks || '—'}</td>
+                    <td className="hrms-actions-cell">
+                      <button type="button" className="erp-btn erp-btn-sm" onClick={() => void quickMark(r.employeeId, 'present')}>Mark Present</button>
+                      {r.attendanceStatus !== 'absent' && (
+                        <button type="button" className="erp-btn erp-btn-danger erp-btn-sm" onClick={() => void quickMark(r.employeeId, 'absent')}>Mark Absent</button>
+                      )}
+                    </td>
                   </tr>
                 ))
               )}
@@ -167,8 +252,9 @@ export function DirectorySection({ employees, departments, shifts, onRefresh, on
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [deptFilter, setDeptFilter] = useState('all');
+  const [selectedEmp, setSelectedEmp] = useState<Employee | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [showEmpForm, setShowEmpForm] = useState(false);
+  const [showEmpModal, setShowEmpModal] = useState(false);
 
   const [form, setForm] = useState({
     employeeCode: '',
@@ -233,7 +319,7 @@ export function DirectorySection({ employees, departments, shifts, onRefresh, on
       ifscCode: '',
       emergencyContact: '',
     });
-    setShowEmpForm(true);
+    setShowEmpModal(true);
   }
 
   function startEdit(e: Employee) {
@@ -259,7 +345,8 @@ export function DirectorySection({ employees, departments, shifts, onRefresh, on
       ifscCode: e.ifscCode || '',
       emergencyContact: e.emergencyContact || '',
     });
-    setShowEmpForm(true);
+    setSelectedEmp(null);
+    setShowEmpModal(true);
   }
 
   async function submitEmployee(ev: React.FormEvent) {
@@ -279,7 +366,7 @@ export function DirectorySection({ employees, departments, shifts, onRefresh, on
         await hrmsFetch('/employees', { method: 'POST', body: JSON.stringify(payload) });
         onMessage(`Added employee ${form.employeeCode}`);
       }
-      setShowEmpForm(false);
+      setShowEmpModal(false);
       await onRefresh();
     } catch (err) {
       onMessage((err as Error).message);
@@ -291,6 +378,7 @@ export function DirectorySection({ employees, departments, shifts, onRefresh, on
     if (!exitDate) return;
     try {
       await hrmsFetch(`/employees/${e.id}/separate`, { method: 'POST', body: JSON.stringify({ dateOfExit: exitDate }) });
+      setSelectedEmp(null);
       onMessage(`Marked ${e.fullName} as separated`);
       await onRefresh();
     } catch (err) {
@@ -302,6 +390,7 @@ export function DirectorySection({ employees, departments, shifts, onRefresh, on
     if (!window.confirm(`Delete employee ${e.fullName} (${e.employeeCode})? This cannot be undone.`)) return;
     try {
       await hrmsFetch(`/employees/${e.id}`, { method: 'DELETE' });
+      setSelectedEmp(null);
       onMessage(`Deleted employee ${e.employeeCode}`);
       await onRefresh();
     } catch (err) {
@@ -324,66 +413,179 @@ export function DirectorySection({ employees, departments, shifts, onRefresh, on
 
   return (
     <div className="hrms-stack">
-      <section className="card hrms-card">
-        <div className="hrms-section-head">
+      <section className="erp-card">
+        <div className="erp-card-head">
           <div>
-            <h3>Employee Directory ({filtered.length})</h3>
-            <p className="erp-muted">Custom employee codes, reporting hierarchy, statutory KYC & lifecycle.</p>
+            <span>Employee Directory ({filtered.length})</span>
+            <span className="erp-sub" style={{ marginLeft: 10 }}>Click any employee row to view full KYC & bank profile</span>
           </div>
-          <div className="hrms-inline-actions">
-            <input
-              type="search"
-              className="erp-input"
-              placeholder="Search name, code, email..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-            <select className="erp-select" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-              <option value="all">All Statuses</option>
-              <option value="active">Active</option>
-              <option value="onboarding">Onboarding</option>
-              <option value="on_notice">On Notice</option>
-              <option value="separated">Separated</option>
-            </select>
-            <select className="erp-select" value={deptFilter} onChange={(e) => setDeptFilter(e.target.value)}>
-              <option value="all">All Departments</option>
-              {departments.map((d) => (
-                <option key={d.id} value={d.id}>{d.name}</option>
+          <button type="button" className="erp-btn erp-btn-primary erp-btn-sm" onClick={startNew}>
+            + Add Employee
+          </button>
+        </div>
+        <div className="erp-card-body">
+          <div className="hrms-filter-bar">
+            <div className="hrms-filter-pills">
+              {(['all', 'active', 'onboarding', 'on_notice', 'separated'] as const).map((st) => (
+                <button
+                  key={st}
+                  type="button"
+                  className={`hrms-pill ${statusFilter === st ? 'is-active' : ''}`}
+                  onClick={() => setStatusFilter(st)}
+                >
+                  {st === 'all' ? `All (${employees.length})` : st.replace('_', ' ')}
+                </button>
               ))}
-            </select>
-            <button type="button" className="erp-btn" onClick={startNew}>
-              + Add Employee
-            </button>
+            </div>
+            <div className="hrms-inline-actions">
+              <input
+                type="search"
+                className="erp-input"
+                style={{ width: 210 }}
+                placeholder="Search name, code, email..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+              <select className="erp-select" style={{ width: 170 }} value={deptFilter} onChange={(e) => setDeptFilter(e.target.value)}>
+                <option value="all">All Departments</option>
+                {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+              </select>
+            </div>
+          </div>
+
+          <div className="erp-table-wrap">
+            <table className="erp-table">
+              <thead>
+                <tr>
+                  <th>Employee</th>
+                  <th>Department</th>
+                  <th>Reporting Manager</th>
+                  <th>Location / Mode</th>
+                  <th>DOJ</th>
+                  <th>Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.length === 0 ? (
+                  <tr><td colSpan={7} style={{ textAlign: 'center', padding: 24, color: 'var(--neutral-600)' }}>No employees match the current filter.</td></tr>
+                ) : (
+                  filtered.map((e) => (
+                    <tr key={e.id} style={{ cursor: 'pointer' }} onClick={() => setSelectedEmp(e)}>
+                      <td>
+                        <div className="hrms-emp-cell">
+                          <span className="hrms-avatar">{initialsOf(e.fullName)}</span>
+                          <div>
+                            <strong>{e.fullName}</strong> <span className="erp-mono" style={{ color: 'var(--neutral-600)' }}>({e.employeeCode})</span>
+                            <div className="erp-sub" style={{ margin: 0 }}>{e.designation || '—'} · {e.workEmail || e.phone || '—'}</div>
+                          </div>
+                        </div>
+                      </td>
+                      <td>{e.departmentName || '—'}</td>
+                      <td>{e.reportingManagerName || 'Top Level'}</td>
+                      <td>{e.location || '—'} · {e.workMode}</td>
+                      <td>{e.dateOfJoining || '—'}</td>
+                      <td><span className={empBadgeClass(e.employmentStatus)}>{e.employmentStatus.replace('_', ' ')}</span></td>
+                      <td className="hrms-actions-cell" onClick={(ev) => ev.stopPropagation()}>
+                        <button type="button" className="erp-btn erp-btn-sm" onClick={() => startEdit(e)}>Edit</button>
+                        {e.employmentStatus !== 'separated' && (
+                          <button type="button" className="erp-btn erp-btn-sm" onClick={() => void handleSeparate(e)}>Separate</button>
+                        )}
+                        <button type="button" className="erp-btn erp-btn-danger erp-btn-sm" onClick={() => void handleDelete(e)}>Delete</button>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
           </div>
         </div>
+      </section>
 
-        {showEmpForm && (
-          <form className="hrms-form-panel" onSubmit={submitEmployee}>
+      <section className="erp-card">
+        <div className="erp-card-head">
+          <span>Departments ({departments.length})</span>
+        </div>
+        <div className="erp-card-body hrms-stack">
+          <form className="hrms-inline-form" onSubmit={addDepartment}>
+            <input required className="erp-input" placeholder="Code (e.g. PROJ)" value={deptCode} onChange={(e) => setDeptCode(e.target.value)} />
+            <input required className="erp-input" placeholder="Department Name" value={deptName} onChange={(e) => setDeptName(e.target.value)} />
+            <button type="submit" className="erp-btn erp-btn-primary">Add Department</button>
+          </form>
+          <div className="hrms-chip-list">
+            {departments.map((d) => (
+              <span key={d.id} className="hrms-chip">
+                <strong>{d.code}</strong> · {d.name}
+              </span>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {selectedEmp && (
+        <div className="hrms-drawer-backdrop" onClick={() => setSelectedEmp(null)}>
+          <aside className="hrms-drawer" onClick={(e) => e.stopPropagation()}>
             <div className="hrms-section-head">
-              <h4>{editingId ? 'Edit Employee' : 'Onboard New Employee'}</h4>
-              <button type="button" className="erp-btn-secondary" onClick={() => setShowEmpForm(false)}>Close</button>
+              <div className="hrms-emp-cell">
+                <span className="hrms-avatar hrms-avatar-lg">{initialsOf(selectedEmp.fullName)}</span>
+                <div>
+                  <strong style={{ fontSize: 16 }}>{selectedEmp.fullName}</strong>
+                  <div className="erp-sub" style={{ margin: 0 }}>{selectedEmp.employeeCode} · {selectedEmp.designation || 'Team Member'}</div>
+                </div>
+              </div>
+              <button type="button" className="erp-btn erp-btn-sm" onClick={() => setSelectedEmp(null)}>Close</button>
+            </div>
+
+            <div className="hrms-inline-actions">
+              <span className={empBadgeClass(selectedEmp.employmentStatus)}>{selectedEmp.employmentStatus}</span>
+              <span className="erp-badge erp-badge-blue">{selectedEmp.workMode}</span>
+              <span className="erp-badge erp-badge-gray">{selectedEmp.employmentType.replace('_', ' ')}</span>
+            </div>
+
+            <div className="hrms-kv-grid">
+              <div><span>Department</span><strong>{selectedEmp.departmentName || '—'}</strong></div>
+              <div><span>Manager</span><strong>{selectedEmp.reportingManagerName || 'Top Level'}</strong></div>
+              <div><span>Work Email</span><strong>{selectedEmp.workEmail || '—'}</strong></div>
+              <div><span>Phone</span><strong>{selectedEmp.phone || '—'}</strong></div>
+              <div><span>Date of Joining</span><strong>{selectedEmp.dateOfJoining || '—'}</strong></div>
+              <div><span>Location</span><strong>{selectedEmp.location || '—'}</strong></div>
+              <div><span>Shift</span><strong>{selectedEmp.shiftName || 'Default'}</strong></div>
+              <div><span>Emergency</span><strong>{selectedEmp.emergencyContact || '—'}</strong></div>
+            </div>
+
+            <div className="hrms-kv-grid">
+              <div><span>PAN</span><strong className="erp-mono">{selectedEmp.pan || '—'}</strong></div>
+              <div><span>UAN</span><strong className="erp-mono">{selectedEmp.uan || '—'}</strong></div>
+              <div><span>Bank Name</span><strong>{selectedEmp.bankName || '—'}</strong></div>
+              <div><span>Account</span><strong className="erp-mono">{selectedEmp.bankAccountMasked || '—'}</strong></div>
+              <div><span>IFSC</span><strong className="erp-mono">{selectedEmp.ifscCode || '—'}</strong></div>
+              <div><span>Exit Date</span><strong>{selectedEmp.dateOfExit || '—'}</strong></div>
+            </div>
+
+            <div className="hrms-inline-actions" style={{ marginTop: 'auto' }}>
+              <button type="button" className="erp-btn erp-btn-primary" onClick={() => startEdit(selectedEmp)}>Edit Profile</button>
+              {selectedEmp.employmentStatus !== 'separated' && (
+                <button type="button" className="erp-btn" onClick={() => void handleSeparate(selectedEmp)}>Mark Separated</button>
+              )}
+              <button type="button" className="erp-btn erp-btn-danger" onClick={() => void handleDelete(selectedEmp)}>Delete</button>
+            </div>
+          </aside>
+        </div>
+      )}
+
+      {showEmpModal && (
+        <div className="hrms-modal-backdrop" onClick={() => setShowEmpModal(false)}>
+          <form className="hrms-modal hrms-stack" onClick={(e) => e.stopPropagation()} onSubmit={submitEmployee}>
+            <div className="hrms-section-head">
+              <h3>{editingId ? `Edit Employee · ${form.employeeCode}` : 'Onboard New Employee'}</h3>
+              <button type="button" className="erp-btn erp-btn-sm" onClick={() => setShowEmpModal(false)}>Close</button>
             </div>
             <div className="hrms-form-grid">
-              <label>
-                <span>Employee Code *</span>
-                <input required className="erp-input" placeholder="e.g. TPS-001" value={form.employeeCode} onChange={(e) => setForm({ ...form, employeeCode: e.target.value })} />
-              </label>
-              <label>
-                <span>Full Name *</span>
-                <input required className="erp-input" value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} />
-              </label>
-              <label>
-                <span>Work Email</span>
-                <input type="email" className="erp-input" value={form.workEmail} onChange={(e) => setForm({ ...form, workEmail: e.target.value })} />
-              </label>
-              <label>
-                <span>Phone</span>
-                <input className="erp-input" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
-              </label>
-              <label>
-                <span>Designation</span>
-                <input className="erp-input" value={form.designation} onChange={(e) => setForm({ ...form, designation: e.target.value })} />
-              </label>
+              <label><span>Employee Code *</span><input required className="erp-input" placeholder="e.g. TPS-001" value={form.employeeCode} onChange={(e) => setForm({ ...form, employeeCode: e.target.value })} /></label>
+              <label><span>Full Name *</span><input required className="erp-input" value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} /></label>
+              <label><span>Work Email</span><input type="email" className="erp-input" value={form.workEmail} onChange={(e) => setForm({ ...form, workEmail: e.target.value })} /></label>
+              <label><span>Phone</span><input className="erp-input" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></label>
+              <label><span>Designation</span><input className="erp-input" value={form.designation} onChange={(e) => setForm({ ...form, designation: e.target.value })} /></label>
               <label>
                 <span>Department</span>
                 <select className="erp-select" value={form.departmentId} onChange={(e) => setForm({ ...form, departmentId: e.target.value })}>
@@ -405,10 +607,7 @@ export function DirectorySection({ employees, departments, shifts, onRefresh, on
                   {shifts.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.startTime}-{s.endTime})</option>)}
                 </select>
               </label>
-              <label>
-                <span>Date of Joining</span>
-                <input type="date" className="erp-input" value={form.dateOfJoining} onChange={(e) => setForm({ ...form, dateOfJoining: e.target.value })} />
-              </label>
+              <label><span>Date of Joining</span><input type="date" className="erp-input" value={form.dateOfJoining} onChange={(e) => setForm({ ...form, dateOfJoining: e.target.value })} /></label>
               <label>
                 <span>Status</span>
                 <select className="erp-select" value={form.employmentStatus} onChange={(e) => setForm({ ...form, employmentStatus: e.target.value })}>
@@ -419,10 +618,7 @@ export function DirectorySection({ employees, departments, shifts, onRefresh, on
                   <option value="inactive">Inactive</option>
                 </select>
               </label>
-              <label>
-                <span>Location</span>
-                <input className="erp-input" value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} />
-              </label>
+              <label><span>Location</span><input className="erp-input" value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} /></label>
               <label>
                 <span>Work Mode</span>
                 <select className="erp-select" value={form.workMode} onChange={(e) => setForm({ ...form, workMode: e.target.value })}>
@@ -432,101 +628,20 @@ export function DirectorySection({ employees, departments, shifts, onRefresh, on
                   <option value="remote">Remote</option>
                 </select>
               </label>
-              <label>
-                <span>PAN</span>
-                <input className="erp-input" value={form.pan} onChange={(e) => setForm({ ...form, pan: e.target.value })} />
-              </label>
-              <label>
-                <span>UAN</span>
-                <input className="erp-input" value={form.uan} onChange={(e) => setForm({ ...form, uan: e.target.value })} />
-              </label>
-              <label>
-                <span>Bank Name</span>
-                <input className="erp-input" value={form.bankName} onChange={(e) => setForm({ ...form, bankName: e.target.value })} />
-              </label>
-              <label>
-                <span>Bank A/C (Masked)</span>
-                <input className="erp-input" value={form.bankAccountMasked} onChange={(e) => setForm({ ...form, bankAccountMasked: e.target.value })} />
-              </label>
-              <label>
-                <span>IFSC Code</span>
-                <input className="erp-input" value={form.ifscCode} onChange={(e) => setForm({ ...form, ifscCode: e.target.value })} />
-              </label>
-              <label>
-                <span>Emergency Contact</span>
-                <input className="erp-input" value={form.emergencyContact} onChange={(e) => setForm({ ...form, emergencyContact: e.target.value })} />
-              </label>
+              <label><span>PAN</span><input className="erp-input" value={form.pan} onChange={(e) => setForm({ ...form, pan: e.target.value })} /></label>
+              <label><span>UAN</span><input className="erp-input" value={form.uan} onChange={(e) => setForm({ ...form, uan: e.target.value })} /></label>
+              <label><span>Bank Name</span><input className="erp-input" value={form.bankName} onChange={(e) => setForm({ ...form, bankName: e.target.value })} /></label>
+              <label><span>Bank A/C (Masked)</span><input className="erp-input" value={form.bankAccountMasked} onChange={(e) => setForm({ ...form, bankAccountMasked: e.target.value })} /></label>
+              <label><span>IFSC Code</span><input className="erp-input" value={form.ifscCode} onChange={(e) => setForm({ ...form, ifscCode: e.target.value })} /></label>
+              <label><span>Emergency Contact</span><input className="erp-input" value={form.emergencyContact} onChange={(e) => setForm({ ...form, emergencyContact: e.target.value })} /></label>
             </div>
             <div className="hrms-form-actions">
-              <button type="submit" className="erp-btn">{editingId ? 'Save Changes' : 'Create Employee'}</button>
+              <button type="button" className="erp-btn" onClick={() => setShowEmpModal(false)}>Cancel</button>
+              <button type="submit" className="erp-btn erp-btn-primary">{editingId ? 'Save Changes' : 'Create Employee'}</button>
             </div>
           </form>
-        )}
-
-        <div className="erp-table-wrap">
-          <table className="erp-table">
-            <thead>
-              <tr>
-                <th>Code</th>
-                <th>Employee</th>
-                <th>Department</th>
-                <th>Manager</th>
-                <th>Location / Mode</th>
-                <th>DOJ</th>
-                <th>Status</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.length === 0 ? (
-                <tr><td colSpan={8} className="erp-empty">No employees match the current filter.</td></tr>
-              ) : (
-                filtered.map((e) => (
-                  <tr key={e.id}>
-                    <td className="erp-mono">{e.employeeCode}</td>
-                    <td>
-                      <strong>{e.fullName}</strong>
-                      <div className="erp-muted">{e.designation || '—'} · {e.workEmail || e.phone || '—'}</div>
-                    </td>
-                    <td>{e.departmentName || '—'}</td>
-                    <td>{e.reportingManagerName || 'Top Level'}</td>
-                    <td>{e.location || '—'} · {e.workMode}</td>
-                    <td>{e.dateOfJoining || '—'}</td>
-                    <td>
-                      <span className={`erp-badge erp-badge-${e.employmentStatus === 'active' ? 'ok' : e.employmentStatus === 'separated' ? 'danger' : 'warn'}`}>
-                        {e.employmentStatus}
-                      </span>
-                    </td>
-                    <td className="hrms-actions-cell">
-                      <button type="button" className="erp-btn-secondary" onClick={() => startEdit(e)}>Edit</button>
-                      {e.employmentStatus !== 'separated' && (
-                        <button type="button" className="erp-btn-secondary" onClick={() => handleSeparate(e)}>Separate</button>
-                      )}
-                      <button type="button" className="erp-btn-danger" onClick={() => handleDelete(e)}>Delete</button>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
         </div>
-      </section>
-
-      <section className="card hrms-card">
-        <h3>Departments ({departments.length})</h3>
-        <form className="hrms-inline-form" onSubmit={addDepartment}>
-          <input required className="erp-input" placeholder="Code (e.g. PROJ)" value={deptCode} onChange={(e) => setDeptCode(e.target.value)} />
-          <input required className="erp-input" placeholder="Department Name" value={deptName} onChange={(e) => setDeptName(e.target.value)} />
-          <button type="submit" className="erp-btn">Add Department</button>
-        </form>
-        <div className="hrms-chip-list">
-          {departments.map((d) => (
-            <span key={d.id} className="hrms-chip">
-              <strong>{d.code}</strong> · {d.name}
-            </span>
-          ))}
-        </div>
-      </section>
+      )}
     </div>
   );
 }
@@ -537,12 +652,16 @@ export function OrgChartSection({ employees, departments }: { employees: Employe
   function renderNode(emp: Employee, depth = 0): React.ReactNode {
     const reports = employees.filter((e) => e.reportingManagerId === emp.id);
     return (
-      <div key={emp.id} className="hrms-org-node" style={{ marginLeft: depth > 0 ? 20 : 0 }}>
+      <div key={emp.id} className="hrms-org-node" style={{ marginLeft: depth > 0 ? 18 : 0 }}>
         <div className="hrms-org-card">
-          <div>
-            <strong>{emp.fullName}</strong> <span className="erp-mono erp-muted">({emp.employeeCode})</span>
+          <div className="hrms-emp-cell">
+            <span className="hrms-avatar">{initialsOf(emp.fullName)}</span>
+            <div>
+              <strong>{emp.fullName}</strong> <span className="erp-mono" style={{ color: 'var(--neutral-600)' }}>({emp.employeeCode})</span>
+              <div className="erp-sub" style={{ margin: 0 }}>{emp.designation || 'Team Member'} · {emp.departmentName || 'Unassigned'}</div>
+            </div>
           </div>
-          <div className="erp-muted">{emp.designation || 'Team Member'} · {emp.departmentName || 'Unassigned'}</div>
+          {reports.length > 0 && <span className="erp-badge erp-badge-blue">{reports.length} direct</span>}
         </div>
         {reports.map((r) => renderNode(r, depth + 1))}
       </div>
@@ -550,11 +669,15 @@ export function OrgChartSection({ employees, departments }: { employees: Employe
   }
 
   return (
-    <section className="card hrms-card">
-      <h3>Organisation Chart</h3>
-      <p className="erp-muted">{employees.length} employees across {departments.length} departments.</p>
-      <div className="hrms-org-tree">
-        {roots.length === 0 ? <p className="erp-empty">No employees found.</p> : roots.map((r) => renderNode(r))}
+    <section className="erp-card">
+      <div className="erp-card-head">
+        <span>Organisation Chart</span>
+        <span className="erp-sub" style={{ margin: 0 }}>{employees.length} employees across {departments.length} departments</span>
+      </div>
+      <div className="erp-card-body">
+        <div className="hrms-org-tree">
+          {roots.length === 0 ? <p className="erp-sub">No employees found.</p> : roots.map((r) => renderNode(r))}
+        </div>
       </div>
     </section>
   );
@@ -592,62 +715,55 @@ export function OnboardingSection({
     }
   }
 
-  async function toggleStatus(t: OnboardingTask) {
-    const next = t.status === 'completed' ? 'pending' : 'completed';
-    await hrmsFetch(`/onboarding-tasks/${t.id}`, { method: 'PATCH', body: JSON.stringify({ status: next }) });
-    await onRefresh();
-  }
-
-  async function removeTask(id: string) {
-    await hrmsFetch(`/onboarding-tasks/${id}`, { method: 'DELETE' });
-    await onRefresh();
-  }
-
   return (
-    <section className="card hrms-card">
-      <h3>Onboarding & Exit Checklists</h3>
-      <form className="hrms-inline-form" onSubmit={addTask}>
-        <select className="erp-select" value={employeeId || employees[0]?.id || ''} onChange={(e) => setEmployeeId(e.target.value)}>
-          {employees.map((e) => <option key={e.id} value={e.id}>{e.fullName} ({e.employeeCode})</option>)}
-        </select>
-        <select className="erp-select" value={phase} onChange={(e) => setPhase(e.target.value as 'onboarding' | 'exit')}>
-          <option value="onboarding">Onboarding</option>
-          <option value="exit">Exit Clearance</option>
-        </select>
-        <input required className="erp-input" placeholder="Task title (e.g. Laptop handover)" value={title} onChange={(e) => setTitle(e.target.value)} />
-        <input className="erp-input" placeholder="Category (HR/IT/Finance)" value={category} onChange={(e) => setCategory(e.target.value)} />
-        <input className="erp-input" placeholder="Owner" value={assignedTo} onChange={(e) => setAssignedTo(e.target.value)} />
-        <button type="submit" className="erp-btn">Add Task</button>
-      </form>
+    <section className="erp-card">
+      <div className="erp-card-head">
+        <span>Onboarding & Exit Checklists ({tasks.length})</span>
+      </div>
+      <div className="erp-card-body hrms-stack">
+        <form className="hrms-inline-form" onSubmit={addTask}>
+          <select className="erp-select" value={employeeId || employees[0]?.id || ''} onChange={(e) => setEmployeeId(e.target.value)}>
+            {employees.map((e) => <option key={e.id} value={e.id}>{e.fullName} ({e.employeeCode})</option>)}
+          </select>
+          <select className="erp-select" value={phase} onChange={(e) => setPhase(e.target.value as 'onboarding' | 'exit')}>
+            <option value="onboarding">Onboarding</option>
+            <option value="exit">Exit Clearance</option>
+          </select>
+          <input required className="erp-input" placeholder="Task title (e.g. Laptop handover)" value={title} onChange={(e) => setTitle(e.target.value)} />
+          <input className="erp-input" placeholder="Category (HR/IT/Finance)" value={category} onChange={(e) => setCategory(e.target.value)} />
+          <input className="erp-input" placeholder="Owner" value={assignedTo} onChange={(e) => setAssignedTo(e.target.value)} />
+          <button type="submit" className="erp-btn erp-btn-primary">Add Task</button>
+        </form>
 
-      <div className="erp-table-wrap">
-        <table className="erp-table">
-          <thead>
-            <tr><th>Employee</th><th>Phase</th><th>Task</th><th>Category</th><th>Owner</th><th>Status</th><th>Actions</th></tr>
-          </thead>
-          <tbody>
-            {tasks.length === 0 ? (
-              <tr><td colSpan={7} className="erp-empty">No onboarding/exit tasks yet.</td></tr>
-            ) : (
-              tasks.map((t) => (
-                <tr key={t.id}>
-                  <td>{t.employeeName} <span className="erp-muted">({t.employeeCode})</span></td>
-                  <td><span className="erp-badge">{t.phase}</span></td>
-                  <td>{t.title}</td>
-                  <td>{t.category}</td>
-                  <td>{t.assignedTo || '—'}</td>
-                  <td><span className={`erp-badge erp-badge-${t.status === 'completed' ? 'ok' : 'warn'}`}>{t.status}</span></td>
-                  <td className="hrms-actions-cell">
-                    <button type="button" className="erp-btn-secondary" onClick={() => toggleStatus(t)}>
-                      {t.status === 'completed' ? 'Reopen' : 'Mark Done'}
-                    </button>
-                    <button type="button" className="erp-btn-danger" onClick={() => removeTask(t.id)}>Delete</button>
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
+        <div className="erp-table-wrap">
+          <table className="erp-table">
+            <thead>
+              <tr><th>Employee</th><th>Phase</th><th>Task</th><th>Category</th><th>Owner</th><th>Status</th><th>Actions</th></tr>
+            </thead>
+            <tbody>
+              {tasks.length === 0 ? (
+                <tr><td colSpan={7} style={{ textAlign: 'center', padding: 20, color: 'var(--neutral-600)' }}>No onboarding or exit tasks yet.</td></tr>
+              ) : (
+                tasks.map((t) => (
+                  <tr key={t.id}>
+                    <td>{t.employeeName} <span className="erp-mono">({t.employeeCode})</span></td>
+                    <td><span className={`erp-badge ${t.phase === 'exit' ? 'erp-badge-amber' : 'erp-badge-blue'}`}>{t.phase}</span></td>
+                    <td>{t.title}</td>
+                    <td>{t.category}</td>
+                    <td>{t.assignedTo || '—'}</td>
+                    <td><span className={`erp-badge ${t.status === 'completed' ? 'erp-badge-green' : 'erp-badge-amber'}`}>{t.status}</span></td>
+                    <td className="hrms-actions-cell">
+                      <button type="button" className="erp-btn erp-btn-sm" onClick={async () => { await hrmsFetch(`/onboarding-tasks/${t.id}`, { method: 'PATCH', body: JSON.stringify({ status: t.status === 'completed' ? 'pending' : 'completed' }) }); await onRefresh(); }}>
+                        {t.status === 'completed' ? 'Reopen' : 'Mark Done'}
+                      </button>
+                      <button type="button" className="erp-btn erp-btn-danger erp-btn-sm" onClick={async () => { await hrmsFetch(`/onboarding-tasks/${t.id}`, { method: 'DELETE' }); await onRefresh(); }}>Delete</button>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
     </section>
   );
@@ -678,70 +794,64 @@ export function DocumentsSection({
       });
       setTitle('');
       setFileUrl('');
-      onMessage('Document added');
+      onMessage('Document saved');
       await onRefresh();
     } catch (err) {
       onMessage((err as Error).message);
     }
   }
 
-  async function toggleVerify(d: EmployeeDoc) {
-    await hrmsFetch(`/documents/${d.id}/verify`, { method: 'POST', body: JSON.stringify({ verified: !d.verified }) });
-    await onRefresh();
-  }
-
-  async function deleteDoc(id: string) {
-    await hrmsFetch(`/documents/${id}`, { method: 'DELETE' });
-    await onRefresh();
-  }
-
   return (
-    <section className="card hrms-card">
-      <h3>Employee Documents & KYC Vault</h3>
-      <form className="hrms-inline-form" onSubmit={addDoc}>
-        <select className="erp-select" value={employeeId || employees[0]?.id || ''} onChange={(e) => setEmployeeId(e.target.value)}>
-          {employees.map((e) => <option key={e.id} value={e.id}>{e.fullName} ({e.employeeCode})</option>)}
-        </select>
-        <select className="erp-select" value={docType} onChange={(e) => setDocType(e.target.value)}>
-          <option>PAN Card</option>
-          <option>Aadhaar</option>
-          <option>Offer Letter</option>
-          <option>Educational Certificate</option>
-          <option>Bank Proof</option>
-          <option>Relieving Letter</option>
-        </select>
-        <input required className="erp-input" placeholder="Document title" value={title} onChange={(e) => setTitle(e.target.value)} />
-        <input className="erp-input" placeholder="Document URL (Cloudinary / Drive)" value={fileUrl} onChange={(e) => setFileUrl(e.target.value)} />
-        <button type="submit" className="erp-btn">Save Document</button>
-      </form>
+    <section className="erp-card">
+      <div className="erp-card-head">
+        <span>Employee Documents & KYC Vault ({docs.length})</span>
+      </div>
+      <div className="erp-card-body hrms-stack">
+        <form className="hrms-inline-form" onSubmit={addDoc}>
+          <select className="erp-select" value={employeeId || employees[0]?.id || ''} onChange={(e) => setEmployeeId(e.target.value)}>
+            {employees.map((e) => <option key={e.id} value={e.id}>{e.fullName} ({e.employeeCode})</option>)}
+          </select>
+          <select className="erp-select" value={docType} onChange={(e) => setDocType(e.target.value)}>
+            <option>PAN Card</option>
+            <option>Aadhaar</option>
+            <option>Offer Letter</option>
+            <option>Educational Certificate</option>
+            <option>Bank Proof</option>
+            <option>Relieving Letter</option>
+          </select>
+          <input required className="erp-input" placeholder="Document title" value={title} onChange={(e) => setTitle(e.target.value)} />
+          <input className="erp-input" placeholder="Document URL (Cloudinary / Drive)" value={fileUrl} onChange={(e) => setFileUrl(e.target.value)} />
+          <button type="submit" className="erp-btn erp-btn-primary">Save Document</button>
+        </form>
 
-      <div className="erp-table-wrap">
-        <table className="erp-table">
-          <thead>
-            <tr><th>Employee</th><th>Type</th><th>Title</th><th>Link</th><th>Verification</th><th>Actions</th></tr>
-          </thead>
-          <tbody>
-            {docs.length === 0 ? (
-              <tr><td colSpan={6} className="erp-empty">No documents uploaded yet.</td></tr>
-            ) : (
-              docs.map((d) => (
-                <tr key={d.id}>
-                  <td>{d.employeeName} <span className="erp-muted">({d.employeeCode})</span></td>
-                  <td>{d.docType}</td>
-                  <td>{d.title}</td>
-                  <td>{d.fileUrl ? <a href={d.fileUrl} target="_blank" rel="noreferrer">Open</a> : '—'}</td>
-                  <td><span className={`erp-badge erp-badge-${d.verified ? 'ok' : 'warn'}`}>{d.verified ? 'Verified' : 'Pending'}</span></td>
-                  <td className="hrms-actions-cell">
-                    <button type="button" className="erp-btn-secondary" onClick={() => toggleVerify(d)}>
-                      {d.verified ? 'Unverify' : 'Verify'}
-                    </button>
-                    <button type="button" className="erp-btn-danger" onClick={() => deleteDoc(d.id)}>Delete</button>
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
+        <div className="erp-table-wrap">
+          <table className="erp-table">
+            <thead>
+              <tr><th>Employee</th><th>Type</th><th>Title</th><th>Link</th><th>Verification</th><th>Actions</th></tr>
+            </thead>
+            <tbody>
+              {docs.length === 0 ? (
+                <tr><td colSpan={6} style={{ textAlign: 'center', padding: 20, color: 'var(--neutral-600)' }}>No documents uploaded yet.</td></tr>
+              ) : (
+                docs.map((d) => (
+                  <tr key={d.id}>
+                    <td>{d.employeeName} <span className="erp-mono">({d.employeeCode})</span></td>
+                    <td>{d.docType}</td>
+                    <td>{d.title}</td>
+                    <td>{d.fileUrl ? <a href={d.fileUrl} target="_blank" rel="noreferrer">Open</a> : '—'}</td>
+                    <td><span className={`erp-badge ${d.verified ? 'erp-badge-green' : 'erp-badge-amber'}`}>{d.verified ? 'Verified' : 'Pending'}</span></td>
+                    <td className="hrms-actions-cell">
+                      <button type="button" className="erp-btn erp-btn-sm" onClick={async () => { await hrmsFetch(`/documents/${d.id}/verify`, { method: 'POST', body: JSON.stringify({ verified: !d.verified }) }); await onRefresh(); }}>
+                        {d.verified ? 'Unverify' : 'Verify'}
+                      </button>
+                      <button type="button" className="erp-btn erp-btn-danger erp-btn-sm" onClick={async () => { await hrmsFetch(`/documents/${d.id}`, { method: 'DELETE' }); await onRefresh(); }}>Delete</button>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
     </section>
   );
@@ -782,62 +892,66 @@ export function LettersSection({
 
   return (
     <div className="hrms-stack">
-      <section className="card hrms-card">
-        <h3>HR Letters Generator</h3>
-        <form className="hrms-stack" onSubmit={issueLetter}>
-          <div className="hrms-form-grid">
-            <label>
-              <span>Employee</span>
-              <select className="erp-select" value={employeeId || employees[0]?.id || ''} onChange={(e) => setEmployeeId(e.target.value)}>
-                {employees.map((e) => <option key={e.id} value={e.id}>{e.fullName} ({e.employeeCode})</option>)}
-              </select>
-            </label>
-            <label>
-              <span>Letter Type</span>
-              <select className="erp-select" value={letterType} onChange={(e) => setLetterType(e.target.value)}>
-                <option>Offer Letter</option>
-                <option>Appointment Letter</option>
-                <option>Salary Revision Letter</option>
-                <option>Experience & Relieving Letter</option>
-                <option>Warning / Show Cause Notice</option>
-              </select>
-            </label>
-            <label>
-              <span>Subject</span>
-              <input required className="erp-input" value={subject} onChange={(e) => setSubject(e.target.value)} />
-            </label>
-          </div>
-          <textarea className="erp-input" rows={4} value={bodyMarkdown} onChange={(e) => setBodyMarkdown(e.target.value)} />
-          <div className="hrms-form-actions">
-            <button type="submit" className="erp-btn">Generate & Record Letter</button>
-          </div>
-        </form>
+      <section className="erp-card">
+        <div className="erp-card-head">
+          <span>HR Letters Generator ({letters.length})</span>
+        </div>
+        <div className="erp-card-body hrms-stack">
+          <form className="hrms-form-panel" onSubmit={issueLetter}>
+            <div className="hrms-form-grid">
+              <label>
+                <span>Employee</span>
+                <select className="erp-select" value={employeeId || employees[0]?.id || ''} onChange={(e) => setEmployeeId(e.target.value)}>
+                  {employees.map((e) => <option key={e.id} value={e.id}>{e.fullName} ({e.employeeCode})</option>)}
+                </select>
+              </label>
+              <label>
+                <span>Letter Type</span>
+                <select className="erp-select" value={letterType} onChange={(e) => setLetterType(e.target.value)}>
+                  <option>Offer Letter</option>
+                  <option>Appointment Letter</option>
+                  <option>Salary Revision Letter</option>
+                  <option>Experience & Relieving Letter</option>
+                  <option>Warning / Show Cause Notice</option>
+                </select>
+              </label>
+              <label>
+                <span>Subject</span>
+                <input required className="erp-input" value={subject} onChange={(e) => setSubject(e.target.value)} />
+              </label>
+            </div>
+            <textarea className="erp-input" rows={4} value={bodyMarkdown} onChange={(e) => setBodyMarkdown(e.target.value)} />
+            <div className="hrms-form-actions">
+              <button type="submit" className="erp-btn erp-btn-primary">Generate & Record Letter</button>
+            </div>
+          </form>
 
-        <div className="erp-table-wrap">
-          <table className="erp-table">
-            <thead>
-              <tr><th>Ref No</th><th>Employee</th><th>Type</th><th>Subject</th><th>Issued Date</th><th>Actions</th></tr>
-            </thead>
-            <tbody>
-              {letters.length === 0 ? (
-                <tr><td colSpan={6} className="erp-empty">No letters generated yet.</td></tr>
-              ) : (
-                letters.map((l) => (
-                  <tr key={l.id}>
-                    <td className="erp-mono">{l.referenceNo}</td>
-                    <td>{l.employeeName}</td>
-                    <td>{l.letterType}</td>
-                    <td>{l.subject}</td>
-                    <td>{l.issuedDate}</td>
-                    <td className="hrms-actions-cell">
-                      <button type="button" className="erp-btn-secondary" onClick={() => setPreview(l)}>Preview / Print</button>
-                      <button type="button" className="erp-btn-danger" onClick={async () => { await hrmsFetch(`/letters/${l.id}`, { method: 'DELETE' }); await onRefresh(); }}>Delete</button>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+          <div className="erp-table-wrap">
+            <table className="erp-table">
+              <thead>
+                <tr><th>Ref No</th><th>Employee</th><th>Type</th><th>Subject</th><th>Issued Date</th><th>Actions</th></tr>
+              </thead>
+              <tbody>
+                {letters.length === 0 ? (
+                  <tr><td colSpan={6} style={{ textAlign: 'center', padding: 20, color: 'var(--neutral-600)' }}>No letters generated yet.</td></tr>
+                ) : (
+                  letters.map((l) => (
+                    <tr key={l.id}>
+                      <td className="erp-mono">{l.referenceNo}</td>
+                      <td>{l.employeeName}</td>
+                      <td>{l.letterType}</td>
+                      <td>{l.subject}</td>
+                      <td>{l.issuedDate}</td>
+                      <td className="hrms-actions-cell">
+                        <button type="button" className="erp-btn erp-btn-sm" onClick={() => setPreview(l)}>Preview / Print</button>
+                        <button type="button" className="erp-btn erp-btn-danger erp-btn-sm" onClick={async () => { await hrmsFetch(`/letters/${l.id}`, { method: 'DELETE' }); await onRefresh(); }}>Delete</button>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
       </section>
 
@@ -847,11 +961,11 @@ export function LettersSection({
             <div className="hrms-section-head">
               <div>
                 <strong>THE PARALLEL SPACE PRIVATE LIMITED</strong>
-                <div className="erp-muted">Ref: {preview.referenceNo} · Date: {preview.issuedDate}</div>
+                <div className="erp-sub" style={{ margin: 0 }}>CIN: U74102UW2026PTC262271 · Ref: {preview.referenceNo} · Date: {preview.issuedDate}</div>
               </div>
               <div className="hrms-inline-actions">
-                <button type="button" className="erp-btn" onClick={() => window.print()}>Print</button>
-                <button type="button" className="erp-btn-secondary" onClick={() => setPreview(null)}>Close</button>
+                <button type="button" className="erp-btn erp-btn-primary erp-btn-sm" onClick={() => window.print()}>Print</button>
+                <button type="button" className="erp-btn erp-btn-sm" onClick={() => setPreview(null)}>Close</button>
               </div>
             </div>
             <hr />

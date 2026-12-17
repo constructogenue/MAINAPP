@@ -251,40 +251,57 @@ export default function HrmsPage() {
     void loadAll();
   }, [loadAll]);
 
+  function badgeFor(id: HrmsTab): number {
+    if (id === 'leaves') return (kpis?.approvals.pendingLeaves ?? 0) + (kpis?.approvals.pendingCompOffs ?? 0);
+    if (id === 'expenses_loans') return (kpis?.approvals.pendingExpenses ?? 0) + (kpis?.approvals.pendingLoans ?? 0);
+    if (id === 'documents') return kpis?.operations.unverifiedDocs ?? 0;
+    if (id === 'helpdesk') return kpis?.operations.openTickets ?? 0;
+    return 0;
+  }
+
   return (
     <div className="erp-page hrms-shell-page">
-      <div className="hrms-header">
+      <div className="erp-head">
         <div>
           <span className="hrms-eyebrow">People · Time · Payroll · Compliance</span>
-          <h1>HRMS & Workforce Suite</h1>
+          <h1 className="erp-title">HRMS & Workforce Suite</h1>
+          <p className="erp-sub">
+            {settings?.companyDisplayName || 'The Parallel Space Private Limited'} · {employees.length} employees · {departments.length} departments
+          </p>
         </div>
-        <div className="hrms-inline-actions">
-          {msg && (
-            <span className="hrms-toast" onClick={() => setMsg('')}>
-              {msg} ✕
-            </span>
-          )}
-          <button type="button" className="erp-btn-secondary" onClick={() => void loadAll()} disabled={loading}>
+        <div className="erp-actions">
+          <button type="button" className="erp-btn" onClick={() => void loadAll()} disabled={loading}>
             {loading ? 'Refreshing...' : 'Refresh'}
           </button>
         </div>
       </div>
+
+      {msg && (
+        <div className="erp-notice" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <span>{msg}</span>
+          <button type="button" className="erp-btn erp-btn-sm" onClick={() => setMsg('')}>Dismiss</button>
+        </div>
+      )}
 
       <div className="hrms-layout">
         <aside className="hrms-sidebar" aria-label="HRMS sections">
           {NAV_GROUPS.map((group) => (
             <div key={group.label} className="hrms-nav-group">
               <div className="hrms-nav-group-label">{group.label}</div>
-              {group.items.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  className={`hrms-nav-item ${tab === item.id ? 'is-active' : ''}`}
-                  onClick={() => setTab(item.id)}
-                >
-                  {item.label}
-                </button>
-              ))}
+              {group.items.map((item) => {
+                const count = badgeFor(item.id);
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={`hrms-nav-item ${tab === item.id ? 'is-active' : ''}`}
+                    onClick={() => setTab(item.id)}
+                  >
+                    <span>{item.label}</span>
+                    {count > 0 && <span className="hrms-nav-badge">{count}</span>}
+                  </button>
+                );
+              })}
             </div>
           ))}
         </aside>
@@ -297,6 +314,8 @@ export default function HrmsPage() {
               absentDate={absentDate}
               onAbsentDateChange={setAbsentDate}
               onNavigate={setTab}
+              onRefresh={loadAll}
+              onMessage={setMsg}
             />
           )}
           {tab === 'directory' && (
