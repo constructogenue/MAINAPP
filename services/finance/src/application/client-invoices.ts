@@ -577,11 +577,14 @@ export async function allocateCommercialDocNumber(
 ): Promise<string> {
   const prefix = docType === 'quote' ? 'QT' : 'PI';
   const year = dateStr.slice(0, 4) || String(new Date().getFullYear());
-  const rows = await tx.query<{ cnt: number }>(
-    `SELECT COUNT(*)::int AS cnt FROM finance.client_invoices WHERE doc_type = $1`,
+  await tx.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [`commercial_doc_${docType}_${year}`]);
+  const rows = await tx.query<{ max_seq: number }>(
+    `SELECT COALESCE(MAX(NULLIF(substring(number from '[0-9]+$'), '')::int), 0)::int AS max_seq
+       FROM finance.client_invoices
+      WHERE doc_type = $1`,
     [docType],
   );
-  const seq = (rows[0]?.cnt ?? 0) + 1;
+  const seq = (rows[0]?.max_seq ?? 0) + 1;
   return `${prefix}/${year}/${String(seq).padStart(4, '0')}`;
 }
 

@@ -638,6 +638,19 @@ export function moneyRoutes(options: { readonly draftStatutoryOutputs: boolean }
     if (source.docType === 'proforma' && body.data.targetType === 'proforma') {
       return refuse(c, 'VALIDATION_FAILED', 'This document is already a proforma invoice.');
     }
+    const existingConverted = await tx.query<{ id: string; number: string }>(
+      `SELECT id, number FROM finance.client_invoices
+        WHERE source_doc_id = $1 AND doc_type = $2 AND state <> 'cancelled'
+        LIMIT 1`,
+      [source.id, body.data.targetType],
+    );
+    if (existingConverted.length > 0) {
+      return refuse(
+        c,
+        'VALIDATION_FAILED',
+        `This document has already been converted to ${existingConverted[0]!.number}.`,
+      );
+    }
     const invDate = body.data.invoiceDate ?? todayInIndia(new Date());
     const expOn = body.data.expectedOn ?? (source.expectedOn >= invDate ? source.expectedOn : invDate);
     const profile = await getCompanyProfile(tx);

@@ -196,8 +196,12 @@ export async function submitDeliverable(tx: TxLike, deliverableId: string): Prom
   const rows = await tx.query<{ id: string }>(
     `UPDATE projects.design_deliverables
         SET status = 'submitted',
-            -- the first issue makes it the first revision: a draft has issued none (J-13, 0150)
+            -- the first issue makes it the first revision; subsequent re-submissions advance version_label
             revision_count = GREATEST(revision_count, 1),
+            version_label = CASE
+              WHEN status = 'revision_requested' THEN 'v' || GREATEST(revision_count, 1)::text || '.0'
+              ELSE version_label
+            END,
             updated_at = now()
       WHERE id = $1 AND status IN ('draft', 'revision_requested', 'rejected')
      RETURNING id`,
@@ -329,11 +333,10 @@ export async function reviewDeliverable(
     `UPDATE projects.design_deliverables
         SET status = 'revision_requested',
             revision_count = $2,
-            version_label = $3,
-            beyond_included_revisions = $4,
+            beyond_included_revisions = $3,
             updated_at = now()
       WHERE id = $1`,
-    [deliverableId, nextCount, `v${String(nextCount)}.0`, beyond],
+    [deliverableId, nextCount, beyond],
   );
 
   return { status: 'revision_requested', revisionCount: nextCount, beyondIncludedRevisions: beyond };

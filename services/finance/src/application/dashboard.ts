@@ -23,6 +23,7 @@ export async function invoicedByProject(
     `SELECT project_id, SUM(total)::text AS total
        FROM finance.client_invoices
       WHERE state = 'issued'
+        AND doc_type = 'tax_invoice'
         AND ($1::uuid[] IS NULL OR project_id = ANY($1::uuid[]))
       GROUP BY project_id`,
     [scope === null ? null : [...scope]],

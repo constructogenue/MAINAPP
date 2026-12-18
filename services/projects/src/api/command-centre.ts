@@ -1,12 +1,13 @@
 import { Hono } from 'hono';
-import { txOf } from '@cog/service-kit';
+import { projectScopeOf, txOf } from '@cog/service-kit';
 import { generateProjectReport, getCommandCentreOverview } from '../application/command-centre.js';
 
 export function commandCentreRoutes(): Hono {
   const app = new Hono();
 
   app.get('/command-centre', async (c) => {
-    const data = await getCommandCentreOverview(txOf(c));
+    const scope = projectScopeOf(c);
+    const data = await getCommandCentreOverview(txOf(c), scope.all ? null : [...scope.ids]);
     return c.json(data);
   });
 

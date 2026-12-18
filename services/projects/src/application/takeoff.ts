@@ -322,3 +322,80 @@ export async function summariseSheet(tx: TxLike, projectId: string, sheetId: str
 
   return summarise(items);
 }
+
+/**
+ * Derive reviewable draft BOQ lines from a measured takeoff sheet.
+ * Repeated exports skip any takeoff item already linked via `takeoff_item_id`
+ * so quantities are never silently duplicated.
+ */
+export async function exportTakeoffToDraftBoq(
+  tx: TxLike,
+  ctx: TenantContext,
+  projectId: string,
+  sheetId: string,
+  sectionName = 'Measured Takeoff',
+): Promise<{ createdCount: number; skippedCount: number }> {
+  await assertProjectOpen(tx, projectId);
+  await assertSheetOf(tx, projectId, sheetId);
+  const rows = await tx.query<{
+    id: string;
+    description: string;
+    uom: string;
+    measured_micros: string;
+    wastage_bp: number;
+    cost_rate: string | null;
+    client_rate: string | null;
+  }>(
+    `SELECT id, description, uom, measured_micros::text AS measured_micros,
+            wastage_bp, cost_rate::text AS cost_rate, client_rate::text AS client_rate
+       FROM projects.takeoff_items
+      WHERE sheet_id = $1
+      ORDER BY position, created_at, id`,
+    [sheetId],
+  );
+
+  const countRows = await tx.query<{ cnt: number }>(
+    `SELECT COUNT(*)::int AS cnt FROM projects.boq_items WHERE project_id = $1 AND section = $2`,
+    [projectId, sectionName],
+  );
+  let seq = (countRows[0]?.cnt ?? 0) + 1;
+  let createdCount = 0;
+  let skippedCount = 0;
+
+  for (const r of rows) {
+    const measured = BigInt(r.measured_micros || '0');
+    const wastage = BigInt(r.wastage_bp || 0);
+    const qtyWithWastage = (measured * (10_000n + wastage) + 5_000n) / 10_000n;
+    const itemNo = `TK-${String(seq).padStart(3, '0')}`;
+    const inserted = await tx.query<{ id: string }>(
+      `INSERT INTO projects.boq_items
+         (tenant_id, id, project_id, section, item_no, description, uom, quantity_micros,
+          rate, cost_rate, awaiting_approval, takeoff_item_id, source_ref)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, true, $11, $12)
+       ON CONFLICT (tenant_id, project_id, takeoff_item_id) WHERE takeoff_item_id IS NOT NULL
+       DO NOTHING
+       RETURNING id`,
+      [
+        ctx.tenantId,
+        randomUUID(),
+        projectId,
+        sectionName,
+        itemNo,
+        r.description,
+        r.uom,
+        qtyWithWastage.toString(),
+        r.client_rate ?? '0',
+        r.cost_rate ?? '0',
+        r.id,
+        `takeoff:${sheetId}`,
+      ],
+    );
+    if (inserted.length > 0) {
+      createdCount++;
+      seq++;
+    } else {
+      skippedCount++;
+    }
+  }
+  return { createdCount, skippedCount };
+}

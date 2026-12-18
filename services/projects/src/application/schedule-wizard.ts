@@ -488,11 +488,23 @@ export async function evaluateActivityReadiness(tx: TxLike, activityId: string) 
     [activityId],
   );
 
+  // Check authoritative GFC drawing & design deliverable status from source tables
+  const gfcRows = await tx.query<{ cnt: number }>(
+    `SELECT COUNT(*)::int AS cnt FROM projects.gfc_drawings
+      WHERE project_id = $1 AND status = 'active' AND document_id IS NOT NULL`,
+    [act.project_id],
+  );
+  const pendingDesignRows = await tx.query<{ cnt: number }>(
+    `SELECT COUNT(*)::int AS cnt FROM projects.design_deliverables
+      WHERE project_id = $1 AND status IN ('revision_requested', 'rejected')`,
+    [act.project_id],
+  );
+
   const gates = act.readiness_gates_json ?? {};
   const predecessorsClear = (incompletePreds[0]?.cnt ?? 0) === 0;
   const materialReady = act.material_approval_status === 'approved' || Boolean(gates['materialAvailable']);
-  const drawingReady = Boolean(gates['gfcApproved'] ?? true);
-  const clientApproved = Boolean(gates['clientApproved'] ?? true);
+  const drawingReady = (gfcRows[0]?.cnt ?? 0) > 0 || Boolean(gates['gfcApproved']);
+  const clientApproved = (pendingDesignRows[0]?.cnt ?? 0) === 0 && Boolean(gates['clientApproved'] ?? true);
   const overridden = Boolean(gates['overrideReason']);
   const isReady = overridden || (predecessorsClear && materialReady && drawingReady && clientApproved);
 

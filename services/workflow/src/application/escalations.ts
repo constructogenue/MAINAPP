@@ -169,23 +169,24 @@ export async function runEscalationSweep(tx: TxLike, ctx: TenantContext) {
         (rule.eventKey !== 'critical_milestone_at_risk' && act.delay_days >= rule.thresholdDays);
       if (!matches) continue;
 
-      const recipient =
-        rule.recipientRole === 'responsible_employee'
-          ? act.emp_email || 'assignee'
-          : rule.recipientRole === 'reporting_manager'
-            ? act.mgr_email || 'manager'
-            : `${rule.recipientRole}:${act.department_name || 'all'}`;
       const principalId =
         rule.recipientRole === 'responsible_employee'
           ? act.emp_principal_id
           : rule.recipientRole === 'reporting_manager'
             ? act.mgr_principal_id
             : null;
+      const recipient =
+        rule.recipientRole === 'responsible_employee'
+          ? act.emp_email || act.emp_principal_id
+          : rule.recipientRole === 'reporting_manager'
+            ? act.mgr_email || act.mgr_principal_id
+            : null;
+      if (!recipient && !principalId) continue;
 
       const res = await dispatchNotification(tx, ctx, {
         dedupKey: `${rule.eventKey}:${act.id}:${today}`,
         channel: rule.notifyInApp ? 'in_app' : 'email',
-        recipient,
+        recipient: recipient ?? principalId!,
         recipientPrincipalId: principalId,
         subject: `[${act.activity_code}] ${act.name} delayed by ${act.delay_days} working days`,
         entityType: 'project',

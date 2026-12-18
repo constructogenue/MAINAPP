@@ -4,7 +4,8 @@ import { workingDaysBetween } from '../domain/cpm.js';
 
 export type HealthStatus = 'on_track' | 'at_risk' | 'delayed' | 'ahead' | 'not_started';
 
-export async function getCommandCentreOverview(tx: TxLike) {
+export async function getCommandCentreOverview(tx: TxLike, scope: readonly string[] | null = null) {
+  const scopeParam = scope === null ? null : [...scope];
   const projects = await tx.query<{
     id: string;
     code: string;
@@ -14,7 +15,9 @@ export async function getCommandCentreOverview(tx: TxLike) {
     `SELECT id, code, name, state
        FROM projects.projects
       WHERE state NOT IN ('closed', 'cancelled')
+        AND ($1::uuid[] IS NULL OR id = ANY($1::uuid[]))
       ORDER BY code ASC`,
+    [scopeParam],
   );
 
   const activities = await tx.query<{
@@ -55,7 +58,9 @@ export async function getCommandCentreOverview(tx: TxLike) {
        JOIN projects.projects p ON p.tenant_id = a.tenant_id AND p.id = a.project_id
        LEFT JOIN hrms.employees e ON e.tenant_id = a.tenant_id AND e.id = a.primary_employee_id
       WHERE p.state NOT IN ('closed', 'cancelled')
+        AND ($1::uuid[] IS NULL OR p.id = ANY($1::uuid[]))
       ORDER BY a.delay_days DESC, a.is_critical DESC, a.planned_finish ASC`,
+    [scopeParam],
   );
 
   const pendingDprRows = await tx.query<{ cnt: number }>(

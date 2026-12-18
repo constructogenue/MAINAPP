@@ -162,6 +162,7 @@ export {
   listSheets,
   createSheet,
   saveItems,
+  exportTakeoffToDraftBoq,
   summariseSheet,
   TakeoffNotFound,
   TakeoffRefused,
