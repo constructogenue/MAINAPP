@@ -89,7 +89,8 @@ export async function ClientBillingList({ params: raw, project }: { params: Reco
   const stateAsked = params['state'] ?? '';
   const stateFilter = stateAsked === 'issued' || stateAsked === 'cancelled' ? stateAsked : '';
   const q = (params['q'] ?? '').trim();
-  const anyFilter = (project === null && projectFilter !== '') || docTypeFilter !== '' || stateFilter !== '' || q !== '';
+  const isInflowsTab = params['tab'] === 'inflows';
+  const anyFilter = (project === null && projectFilter !== '') || stateFilter !== '' || q !== '';
   const limit = pageSizeOf(params);
   const paging = pageState(params, '', limit);
   const openId = params['invoice'] ?? null;
@@ -134,28 +135,55 @@ export async function ClientBillingList({ params: raw, project }: { params: Reco
 
   const chips = applied(hrefFor, [
     ...(project === null ? [{ key: 'project', label: 'Project', value: projectFilter, show: (v: string) => codeOf.get(v) ?? v }] : []),
-    { key: 'docType', label: 'Type', value: docTypeFilter, show: (v) => DOC_TYPE_LABEL[v] ?? v },
     { key: 'state', label: 'State', value: stateFilter, show: (v) => (v === 'issued' ? 'Issued' : 'Cancelled') },
     { key: 'q', label: 'Search', value: q },
   ]);
 
+  const moduleTitle =
+    isInflowsTab
+      ? 'Client Inflows'
+      : docTypeFilter === 'quote'
+        ? 'Quotations'
+        : docTypeFilter === 'proforma'
+          ? 'Proforma Invoices'
+          : docTypeFilter === 'tax_invoice'
+            ? 'Sales Invoices'
+            : 'All invoices';
+
   const summary = list.kind === 'ok' ? list.data.summary : null;
   const title =
-    views.kind === 'ok' ? (
-      <ViewsMenu listKey={LIST} base={BASE} views={views.data.items} currentViewId={view?.id ?? null} defaultName="All invoices" criteria={criteria} columns={chosen} mayShare={mayShare} />
-    ) : (
-      'All invoices'
-    );
-  const sub = summary === null ? undefined : <>tax invoices, receipts, and what is still due · {summary.openCount} open</>;
+    docTypeFilter !== '' || isInflowsTab
+      ? moduleTitle
+      : views.kind === 'ok'
+        ? <ViewsMenu listKey={LIST} base={BASE} views={views.data.items} currentViewId={view?.id ?? null} defaultName="All invoices" criteria={criteria} columns={chosen} mayShare={mayShare} />
+        : 'All invoices';
+  const sub =
+    summary === null
+      ? undefined
+      : docTypeFilter === 'quote'
+        ? <>commercial quotations sent to clients · {list.kind === 'ok' ? list.data.items.length : 0} shown</>
+        : docTypeFilter === 'proforma'
+          ? <>proforma invoices for advance &amp; milestone collections · {list.kind === 'ok' ? list.data.items.length : 0} shown</>
+          : isInflowsTab
+            ? <>client receipts and advance inflows · {summary.openCount} open invoices</>
+            : <>tax invoices, receipts, and what is still due · {summary.openCount} open</>;
   const more = <KebabMenu sortHrefs={[]} exportHref={(await mayExportLists()) ? exportHref('client-invoices', { project: projectFilter, state: stateFilter, q }, ['project', 'state', 'q']) : undefined} refreshHref={hrefFor({})} />;
+  const raiseLabel =
+    docTypeFilter === 'quote'
+      ? 'Raise a quotation'
+      : docTypeFilter === 'proforma'
+        ? 'Raise a proforma invoice'
+        : docTypeFilter === 'tax_invoice'
+          ? 'Raise a sales invoice'
+          : 'Raise an invoice';
   const primary = mayBill ? (
     <Link className="btn primary" href={`${hrefFor({ new: '1' })}#raise`}>
       <Icon name="plus" />
-      Raise an invoice
+      {raiseLabel}
     </Link>
   ) : undefined;
   const HeaderTag = project === null ? PageHeader : ProjectPageHeader;
-  const headerProps = project === null ? { crumbs: [{ href: '/money/bills', label: 'Money' }] } : { project, section: 'Commercial' };
+  const headerProps = project === null ? { crumbs: [{ href: '/crm', label: 'Sales' }] } : { project, section: 'Commercial' };
   const header = <HeaderTag {...(headerProps as { crumbs: Crumb[] } & { project: Project; section: string })} title={title} help={VALUE} sub={sub} more={more} primary={primary} />;
 
   if (list.kind === 'refused') {
@@ -321,25 +349,28 @@ export async function ClientBillingList({ params: raw, project }: { params: Reco
         </Section>
       ) : null}
 
-      <div className="pts-pills" style={{ marginBottom: 14, width: 'fit-content' }}>
-        {[
-          { val: undefined, label: 'All Documents' },
-          { val: 'quote', label: 'Quotations' },
-          { val: 'proforma', label: 'Proforma Invoices' },
-          { val: 'tax_invoice', label: 'Tax Invoices' },
-        ].map((t) => (
-          <Link
-            key={t.label}
-            href={hrefFor({ docType: t.val, invoice: undefined })}
-            className="pts-pill-link"
-            aria-current={(docTypeFilter || undefined) === t.val ? 'page' : undefined}
-          >
-            {t.label}
-          </Link>
-        ))}
-      </div>
+      {docTypeFilter === '' && !isInflowsTab ? (
+        <div className="pts-pills" style={{ marginBottom: 14, width: 'fit-content' }}>
+          {[
+            { val: undefined, label: 'All Documents' },
+            { val: 'quote', label: 'Quotations' },
+            { val: 'proforma', label: 'Proforma Invoices' },
+            { val: 'tax_invoice', label: 'Tax Invoices' },
+          ].map((t) => (
+            <Link
+              key={t.label}
+              href={hrefFor({ docType: t.val, invoice: undefined })}
+              className="pts-pill-link"
+              aria-current={(docTypeFilter || undefined) === t.val ? 'page' : undefined}
+            >
+              {t.label}
+            </Link>
+          ))}
+        </div>
+      ) : null}
 
-      <div className="two owe-row">
+      {docTypeFilter === 'quote' || docTypeFilter === 'proforma' ? null : (
+        <div className="two owe-row">
         {a === null ? (
           <Stat label="Total receivables" value={<Money wire={s.balance} />} note="the ageing could not be read" />
         ) : (
@@ -370,6 +401,7 @@ export async function ClientBillingList({ params: raw, project }: { params: Reco
           />
         </div>
       </div>
+      )}
 
       {unopened}
       <div data-hero>
