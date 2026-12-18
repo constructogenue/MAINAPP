@@ -18,8 +18,15 @@ export async function GET(request: Request, { params }: { params: Promise<{ invo
   const { invoiceId } = await params;
   const client = await apiAsCaller();
   const signal = AbortSignal.timeout(DEADLINE_MS);
-  const project = new URL(request.url).searchParams.get('project') ?? '';
-  const list = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(project) ? `/projects/${project}/client-billing` : '/money/client-billing';
+  const ALLOWED_LISTS = new Set(['/sales/quotations', '/sales/proforma-invoices', '/sales/invoices', '/money/client-billing']);
+  const url = new URL(request.url);
+  const project = url.searchParams.get('project') ?? '';
+  const from = url.searchParams.get('from') ?? '';
+  const list = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(project)
+    ? `/projects/${project}/client-billing`
+    : ALLOWED_LISTS.has(from)
+      ? from
+      : '/money/client-billing';
   const back = (pdf: string): Response => {
     const to = new URL(`${list}?invoice=${encodeURIComponent(invoiceId)}&pdf=${pdf}`, request.url);
     return new Response(null, { status: 303, headers: { location: `${to.pathname}${to.search}`, 'cache-control': 'no-store' } });

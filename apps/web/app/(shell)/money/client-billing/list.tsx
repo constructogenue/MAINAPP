@@ -307,10 +307,39 @@ export async function ClientBillingList({ params: raw, project, base }: { params
     />
   );
 
+  const emptyCopy =
+    docTypeFilter === 'quote'
+      ? {
+          title: 'No quotations raised yet',
+          body: 'Create a commercial quotation for a project, share it with the client, and convert it to a proforma or tax invoice when approved.',
+          card: 'Quotations',
+          unit: 'quotations',
+        }
+      : docTypeFilter === 'proforma'
+        ? {
+            title: 'No proforma invoices raised yet',
+            body: 'Issue a proforma invoice for advance or milestone collections, or convert an approved quotation.',
+            card: 'Proforma Invoices',
+            unit: 'proforma invoices',
+          }
+        : docTypeFilter === 'tax_invoice'
+          ? {
+              title: 'No sales invoices raised yet',
+              body: "A tax invoice is raised against a project's contract; its GST is computed from your configured tax rate.",
+              card: 'Sales Invoices',
+              unit: 'invoices',
+            }
+          : {
+              title: 'No invoices raised yet',
+              body: "A tax invoice is raised against a project's contract; its GST is computed at the provisional rate and marked so.",
+              card: 'Invoices',
+              unit: 'invoices',
+            };
+
   const body =
     list.data.count === 0 && !anyFilter ? (
-      <Empty illustration="money" title="No invoices raised yet" action={primary}>
-        A tax invoice is raised against a project's contract; its GST is computed at the provisional rate and marked so.
+      <Empty illustration="money" title={emptyCopy.title} action={primary}>
+        {emptyCopy.body}
       </Empty>
     ) : rows.length === 0 ? (
       <Empty
@@ -330,7 +359,7 @@ export async function ClientBillingList({ params: raw, project, base }: { params
     );
 
   const pane =
-    open === null ? undefined : <InvoicePane invoice={open} billsWhat={billsWhat} backHref={hrefFor({ invoice: undefined })} mayBill={mayBill} projectTab={project?.id ?? null} />;
+    open === null ? undefined : <InvoicePane invoice={open} billsWhat={billsWhat} backHref={hrefFor({ invoice: undefined })} mayBill={mayBill} projectTab={project?.id ?? null} listBase={BASE} />;
   const a = ageing.kind === 'ok' ? ageing.data : null;
   // said on the page, not in the pane: an invoice the PDF was refused for may be one no pane opens for
   const pdfSaid = PDF_WORDS[raw['pdf'] ?? ''];
@@ -405,12 +434,12 @@ export async function ClientBillingList({ params: raw, project, base }: { params
       {unopened}
       <div data-hero>
         <ListCard
-          label="Invoices"
+          label={emptyCopy.card}
           toolbar={list.data.count === 0 ? undefined : toolbar}
           applied={<AppliedFilters applied={chips} clearAllHref={clearAll} />}
           pager={
             list.data.count === 0 ? undefined : (
-              <ListPager from={links.shown.from} to={links.shown.to} total={list.data.count} unit="invoices" perPage={limit} prevHref={links.prev} nextHref={links.next} perPageHrefs={perPageHrefs} />
+              <ListPager from={links.shown.from} to={links.shown.to} total={list.data.count} unit={emptyCopy.unit} perPage={limit} prevHref={links.prev} nextHref={links.next} perPageHrefs={perPageHrefs} />
             )
           }
           {...(pane === undefined ? {} : { pane })}
@@ -428,6 +457,7 @@ function InvoicePane({
   backHref,
   mayBill,
   projectTab,
+  listBase,
 }: {
   invoice: ClientInvoice;
   /** The milestone or the variation it bills, named; null when it bills neither (J-15-INV). */
@@ -436,6 +466,7 @@ function InvoicePane({
   mayBill: boolean;
   /** The project whose tab the list is on, so the PDF's way back returns there; null on the firm's list. */
   projectTab: string | null;
+  listBase: string;
 }): ReactNode {
   const withinState = invoice.supplyType === 'intra_state';
   const docLabel = DOC_TYPE_LABEL[invoice.docType] ?? 'Tax Invoice';
@@ -466,7 +497,7 @@ function InvoicePane({
         </Notice>
       ) : null}
       {/* the tax invoice as issued, the document a client is given (O-03) */}
-      <DownloadPdf href={`/money/client-billing/${invoice.id}/document${projectTab === null ? '' : `?project=${projectTab}`}`} />
+      <DownloadPdf href={`/money/client-billing/${invoice.id}/document${projectTab === null ? `?from=${encodeURIComponent(listBase)}` : `?project=${projectTab}`}`} />
       <div className="figbox">
         <div className="fig">
           <MoneyExact wire={invoice.total} />

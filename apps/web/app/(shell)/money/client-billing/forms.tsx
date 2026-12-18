@@ -45,9 +45,9 @@ export function RaiseInvoiceForm({
       const parts = parseQuantityToParts(l.qty || '0', 'Qty');
       const qtyMicros = BigInt(parts.quantityWhole) * 1_000_000n + BigInt(parts.quantityMillionths);
       const amtPaise = mulRatio(ratePaise, ratio(qtyMicros, 1_000_000n), roundToPaise);
-      computedLineTotal = add(computedLineTotal, amtPaise);
       lineAmountDisplays.push(formatIndianRupees(toWire(amtPaise)));
       if (l.description.trim() !== '' && qtyMicros > 0n) {
+        computedLineTotal = add(computedLineTotal, amtPaise);
         serializedItems.push({
           description: l.description.trim(),
           ...(l.hsnSac.trim() ? { hsnSac: l.hsnSac.trim() } : {}),
@@ -277,7 +277,7 @@ export function SendClientDocForm({
     <Form action={sendClientDoc.bind(null, invoiceId)} submitLabel={`Send ${docLabel} to client`} pendingLabel="Sending…">
       <div className="row">
         <Field name="recipientEmail" label="Client email" type="email" required defaultValue={defaultEmail} />
-        <Field name="subject" label="Email subject (optional)" placeholder={`${docLabel} from The Parallel Space`} />
+        <Field name="subject" label="Email subject (optional)" placeholder={`${docLabel} — subject`} />
       </div>
       <Notes name="message" label="Covering note (optional)" rows={2} />
     </Form>
