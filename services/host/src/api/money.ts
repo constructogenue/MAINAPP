@@ -488,9 +488,11 @@ export function moneyRoutes(options: { readonly draftStatutoryOutputs: boolean }
     }
     await assertBillableOnProject(tx, project.id, { milestoneId: input.milestoneId, changeOrderId: input.changeOrderId });
     const profile = await getCompanyProfile(tx);
+    const docType = input.docType ?? 'tax_invoice';
     const prepared = await prepareClientInvoice(
       tx,
       {
+        docType,
         taxableWire: input.taxableAmount,
         invoiceDate: input.invoiceDate,
         supplierGstin: profile.gstin,
@@ -499,7 +501,6 @@ export function moneyRoutes(options: { readonly draftStatutoryOutputs: boolean }
       environment,
     );
 
-    const docType = input.docType ?? 'tax_invoice';
     await tx.query('SAVEPOINT raise_invoice');
     try {
       const docNumber =
@@ -657,6 +658,7 @@ export function moneyRoutes(options: { readonly draftStatutoryOutputs: boolean }
     const prepared = await prepareClientInvoice(
       tx,
       {
+        docType: body.data.targetType,
         taxableWire: source.taxable,
         invoiceDate: invDate,
         supplierGstin: profile.gstin,

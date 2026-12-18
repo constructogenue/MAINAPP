@@ -234,6 +234,7 @@ export interface InvoicePreparation {
 export async function prepareClientInvoice(
   tx: TxLike,
   input: {
+    readonly docType?: ClientDocType;
     readonly taxableWire: string;
     readonly invoiceDate: string;
     readonly supplierGstin: string | null;
@@ -241,13 +242,14 @@ export async function prepareClientInvoice(
   },
   environment: Environment,
 ): Promise<InvoicePreparation> {
-  if (input.supplierGstin === null) {
+  const isTaxInvoice = (input.docType ?? 'tax_invoice') === 'tax_invoice';
+  if (isTaxInvoice && input.supplierGstin === null) {
     throw new TaxInvoiceRefused("A tax invoice carries the organisation's GSTIN, and none is recorded — Settings › Company.");
   }
   const taxable = fromWire(input.taxableWire);
   if (compare(taxable, ZERO) <= 0) throw new TaxInvoiceRefused('An invoice needs a taxable value above nothing.');
 
-  const supplierState = stateOfGstin(input.supplierGstin);
+  const supplierState = input.supplierGstin !== null ? stateOfGstin(input.supplierGstin) : input.placeOfSupply;
   const supplyType = supplyTypeFor(supplierState, input.placeOfSupply);
 
   const { rates } = await loadPaymentRules(tx);
@@ -256,13 +258,25 @@ export async function prepareClientInvoice(
     rateRow = rateOn(rates, RATE_KEYS.gstWorksContract, input.invoiceDate);
   } catch (error) {
     if (error instanceof RateLookupError) {
+      if (!isTaxInvoice) {
+        return {
+          supplierState,
+          placeOfSupply: input.placeOfSupply,
+          rate: bp(0),
+          tax: invoiceTax(taxable, bp(0), supplyType),
+          provisional: true,
+          rowsUsed: [],
+        };
+      }
       const advice = noRateAdvice(rates.filter((r) => r.key === RATE_KEYS.gstWorksContract), input.invoiceDate, 'Load the provisional statutory values in Settings › Tax.');
       throw new TaxInvoiceRefused(`${error.message}. ${advice}`);
     }
     throw error;
   }
   const rowsUsed: ProvenancedRow[] = [{ key: rateRow.key, status: rateRow.status, questionRef: rateRow.questionRef }];
-  const { provisional } = assertStatutoryOutputAllowed('tax_invoice', rowsUsed, environment);
+  const provisional = isTaxInvoice
+    ? assertStatutoryOutputAllowed('tax_invoice', rowsUsed, environment).provisional
+    : rateRow.status === 'provisional';
 
   return {
     supplierState,

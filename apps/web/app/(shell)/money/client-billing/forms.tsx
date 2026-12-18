@@ -219,8 +219,8 @@ export function RaiseInvoiceForm({
         />
       </div>
       <div className="row">
-        <Field name="invoiceDate" label="Dated" type="date" required />
-        <Field name="expectedOn" label={docType === 'quote' ? 'Target decision / payment date' : 'Payment expected'} type="date" required />
+        <Field name="invoiceDate" label="Dated" type="date" defaultValue={new Date().toISOString().slice(0, 10)} required />
+        <Field name="expectedOn" label={docType === 'quote' ? 'Target decision / payment date' : 'Payment expected'} type="date" defaultValue={new Date(Date.now() + 7 * 86400 * 1000).toISOString().slice(0, 10)} required />
         {docType === 'tax_invoice' ? (
           <Field name="certifiedOn" label="Work certified on" type="date" hint="Optional." />
         ) : (

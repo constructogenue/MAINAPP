@@ -18,6 +18,21 @@ import {
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
+const SALES_ROUTE: Record<ClientDocType, string> = {
+  quote: '/sales/quotations',
+  proforma: '/sales/proforma-invoices',
+  tax_invoice: '/sales/invoices',
+};
+
+function revalidateCommercialPaths(projectId: string) {
+  revalidatePath('/sales/quotations');
+  revalidatePath('/sales/proforma-invoices');
+  revalidatePath('/sales/invoices');
+  revalidatePath('/sales/inflows');
+  revalidatePath('/money/client-billing');
+  revalidatePath(`/projects/${projectId}/client-billing`);
+}
+
 /**
  * Raise a quote, proforma invoice, or tax invoice, then open it.
  */
@@ -82,14 +97,13 @@ export async function raiseInvoice(_previous: ActionState, form: FormData): Prom
   });
   if (result.kind !== 'ok') return refused(result);
 
-  revalidatePath('/money/client-billing');
-  revalidatePath(`/projects/${projectId}/client-billing`);
+  revalidateCommercialPaths(projectId);
   revalidatePath(`/projects/${projectId}/milestones`);
   revalidatePath(`/projects/${projectId}/change-orders`);
   redirect(
     form.get('inProject') === '1'
       ? `/projects/${projectId}/client-billing?docType=${docType}&invoice=${result.data.id}`
-      : `/money/client-billing?docType=${docType}&invoice=${result.data.id}`,
+      : `${SALES_ROUTE[docType]}?invoice=${result.data.id}`,
   );
 }
 
@@ -174,11 +188,10 @@ export async function convertClientDoc(
   });
   if (result.kind !== 'ok') return refused(result);
 
-  revalidatePath('/money/client-billing');
-  revalidatePath(`/projects/${result.data.projectId}/client-billing`);
+  revalidateCommercialPaths(result.data.projectId);
   redirect(
     inProject
       ? `/projects/${result.data.projectId}/client-billing?docType=${targetType}&invoice=${result.data.id}`
-      : `/money/client-billing?docType=${targetType}&invoice=${result.data.id}`,
+      : `${SALES_ROUTE[targetType]}?invoice=${result.data.id}`,
   );
 }
