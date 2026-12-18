@@ -145,15 +145,15 @@ export default async function TodayPage({
           <section className="attention" aria-label="Review queue">
             {has('projects') ? <Link href="/projects?health=over-budget">
               <span>Over budget</span>
-              <strong>{rollup.kind === 'ok' ? rollup.data.items.filter((item) => item.health === 'over-budget').length : 'Unavailable'}</strong>
+              <strong>{rollup.kind === 'ok' ? rollup.data.items.filter((item) => item.health === 'over-budget').length : '—'}</strong>
               <small>Review projects</small>
             </Link> : null}
             {has('purchase_orders') ? <Link href="/approvals">
-              <span>Order approvals</span><strong>{blockedCount ?? 'Unavailable'}</strong><small>View queue</small>
+              <span>Order approvals</span><strong>{blockedCount ?? '—'}</strong><small>View queue</small>
             </Link> : null}
             {has('payments') ? <>
-              <Link href="/money/payments"><span>Payment requests</span><strong>{prSummary ? <Money wire={prSummary.totalAwaiting} /> : 'Unavailable'}</strong><small>{prSummary ? prSummary.awaitingCount + ' awaiting approval' : 'Open payments'}</small></Link>
-              <Link href="/reports?pr=approved"><span>Ready to remit</span><strong>{prSummary ? <Money wire={prSummary.pendingRemittanceTotal} /> : 'Unavailable'}</strong><small>{prSummary ? prSummary.pendingRemittanceCount + ' approved' : 'Open reports'}</small></Link>
+              <Link href="/money/payments"><span>Payment requests</span><strong>{prSummary ? <Money wire={prSummary.totalAwaiting} /> : '—'}</strong><small>{prSummary ? prSummary.awaitingCount + ' awaiting approval' : 'Open payments'}</small></Link>
+              <Link href="/reports?pr=approved"><span>Ready to remit</span><strong>{prSummary ? <Money wire={prSummary.pendingRemittanceTotal} /> : '—'}</strong><small>{prSummary ? prSummary.pendingRemittanceCount + ' approved' : 'Open reports'}</small></Link>
             </> : null}
           </section>
           <StatRow n={4}>

@@ -28,8 +28,8 @@ describe('the firm’s tree', () => {
     expect(hrefsOf(tree).slice(0, 2)).toEqual(['/', '/approvals']);
   });
 
-  it('does not draw the pipeline or the leads when crm is off, and Sales goes with them — the rate library is not under Sales (CF-TST-01)', () => {
-    const who: Entitled = { ...EVERYTHING, modules: MODULE_KEYS.filter((m) => m !== 'crm') };
+  it('does not draw the pipeline or the leads when crm and client_billing are off, and Sales goes with them — the rate library is not under Sales (CF-TST-01)', () => {
+    const who: Entitled = { ...EVERYTHING, modules: MODULE_KEYS.filter((m) => !['crm', 'client_billing'].includes(m)) };
     const tree = navFor('firm', who);
     expect(sectionsOf(tree)).not.toContain('sales');
     const hrefs = hrefsOf(tree);
@@ -39,7 +39,7 @@ describe('the firm’s tree', () => {
   });
 
   it('drops a section with nothing left in it', () => {
-    const who: Entitled = { ...EVERYTHING, modules: MODULE_KEYS.filter((m) => !['crm', 'estimation'].includes(m)) };
+    const who: Entitled = { ...EVERYTHING, modules: MODULE_KEYS.filter((m) => !['crm', 'client_billing', 'estimation'].includes(m)) };
     expect(sectionsOf(navFor('firm', who))).not.toContain('sales');
   });
 

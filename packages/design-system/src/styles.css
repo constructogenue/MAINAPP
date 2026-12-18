@@ -798,14 +798,14 @@
   --focus-ring-offset: var(--space-025);
   --mark-ring: var(--border-width-selected);
   --illo-lg: 160px;
-  --side-width: 200px;
+  --side-width: 244px;
   --side-width-rail: var(--space-600);
   --topbar-height: var(--space-600);
   --bar-control-height: 34px;
   --search-width: 300px;
   --brand-size: 17px;
   --avatar-size-bar: 28px;
-  --nav-item-height: 38px;
+  --nav-item-height: 36px;
   --illo-sm: 120px;
   --field-height: calc(var(--line-height-body) + var(--space-075) * 2 + var(--border-width) * 4);
   --measure: 72ch;
@@ -1614,7 +1614,7 @@
   --link: var(--orange-800);
   --focus: var(--orange-700);
   --nav-current: var(--orange-800);
-  --nav-open: var(--orange-100);
+  --nav-open: var(--neutral-100);
   --new-sq: var(--orange-800);
   --new-sq-hover: var(--orange-850);
   --topbar: var(--neutral-0);
@@ -2128,8 +2128,8 @@ kbd { font-family: var(--font-family-body); font-size: var(--font-size-body-smal
 .new-menu .menu-i small { color: var(--ink-faint); }
 .side-nav a, .side-nav .nav-h { color: var(--ink); font-weight: var(--font-weight-regular); }
 .side-nav a .ico, .side-nav .nav-h .ico { color: var(--icon-soft); }
-.side-nav .nav-sec { border-radius: var(--radius-medium); }
-.side-nav .nav-sec.open { background: var(--nav-open); }
+.side-nav .nav-sec { border-radius: var(--radius-medium); margin-bottom: var(--space-025); }
+.side-nav .nav-sec.open { background: var(--nav-open); border: var(--border-width) solid var(--line); padding: var(--space-025); }
 .side-nav .nav-sec.open > .nav-h { font-weight: var(--font-weight-medium); }
 .side-nav .nav-h .nav-chev { color: var(--icon-faint); }
 .side-nav .nav-pages a { padding-left: calc(var(--space-100) + var(--space-200) + var(--space-100)); min-height: var(--nav-item-height); }
@@ -4568,8 +4568,8 @@ table.tbl td.row-kebab { display: none; }
 }
 
 .attention, .vendor-overview { display: grid; gap: var(--space-150); grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); margin-bottom: var(--space-250); }
-.attention > a { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-large); display: grid; gap: .4rem; padding: 1rem; color: var(--ink); text-decoration: none; min-width: 0; }
-.attention > a:hover, .attention > a:focus-visible { border-color: var(--focus); }
+.attention > a { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-large); display: grid; gap: .4rem; padding: 1rem; color: var(--ink); text-decoration: none; min-width: 0; box-shadow: var(--elevation-shadow-raised); transition: var(--transition-control); }
+.attention > a:hover, .attention > a:focus-visible { border-color: var(--accent); background: var(--neutral-0); }
 .attention strong { font-size: clamp(1.1rem, 1.6vw, 1.5rem); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .attention small { color: var(--accent); font-weight: 600; }
 .workspace-links { display: flex; flex-wrap: wrap; gap: .25rem; padding: .4rem; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-large); margin-bottom: 1rem; }
