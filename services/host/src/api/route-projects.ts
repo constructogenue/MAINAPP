@@ -201,6 +201,8 @@ export const ROUTE_PROJECTS: Readonly<Record<string, ProjectShape>> = {
   [`GET ${V}/money/projects/:projectId/billable`]: PATH,
   [`POST ${V}/money/client-invoices`]: BODY,
   [`POST ${V}/money/client-invoices/:invoiceId/cancel`]: rec('invoiceId', financeRecord('clientInvoice')),
+  [`POST ${V}/money/client-invoices/:invoiceId/send`]: rec('invoiceId', financeRecord('clientInvoice')),
+  [`POST ${V}/money/client-invoices/:invoiceId/convert`]: rec('invoiceId', financeRecord('clientInvoice')),
   [`POST ${V}/money/client-invoices/:invoiceId/receipts`]: rec('invoiceId', financeRecord('clientInvoice')),
   [`GET ${V}/money/client-invoices/:invoiceId/document`]: rec('invoiceId', financeRecord('clientInvoice')),
   [`POST ${V}/money/client-invoices/:invoiceId/document`]: rec('invoiceId', financeRecord('clientInvoice')),

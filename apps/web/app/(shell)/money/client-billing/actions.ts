@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { API_ROUTES } from '@cog/contracts';
+import { API_ROUTES, type ClientDocType } from '@cog/contracts';
 import { MoneyInputError, parseRupeesToWire } from '@cog/money';
 import { apiAsCaller } from '../../../../lib/api';
 import {
@@ -19,10 +19,7 @@ import {
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
- * Raise a tax invoice, then open it. Rupees typed are parsed to paise here and
- * nowhere else; the GST, the heads and the number are the server's, and so is
- * every refusal — no GSTIN on file, no rate loaded, production refusing a
- * provisional rate.
+ * Raise a quote, proforma invoice, or tax invoice, then open it.
  */
 export async function raiseInvoice(_previous: ActionState, form: FormData): Promise<ActionState> {
   let taxableAmount: string;
@@ -32,32 +29,52 @@ export async function raiseInvoice(_previous: ActionState, form: FormData): Prom
     if (error instanceof MoneyInputError) return failed(error.message);
     throw error;
   }
+  const docTypeRaw = text(form, 'docType');
+  const docType: ClientDocType =
+    docTypeRaw === 'quote' || docTypeRaw === 'proforma' ? docTypeRaw : 'tax_invoice';
   const projectId = text(form, 'projectId');
   const invoiceDate = text(form, 'invoiceDate');
   const expectedOn = text(form, 'expectedOn');
+  const validUntil = optionalText(form, 'validUntil');
   const certifiedOn = optionalText(form, 'certifiedOn');
-  if (projectId === '') return failed('Choose the project this invoice bills.');
+  if (projectId === '') return failed('Choose the project this document belongs to.');
   if (!ISO_DATE.test(invoiceDate) || !ISO_DATE.test(expectedOn)) {
-    return failed('The invoice date and the date payment is expected are both required.');
+    return failed('The document date and expected/valid date are both required.');
   }
   const gstin = optionalText(form, 'clientGstin');
-  // the recipient's address the invoice is issued with (Rule 46(e)); none when left blank
+  const clientEmail = optionalText(form, 'clientEmail');
   const address = optionalText(form, 'clientAddress');
-  // what it bills, when drawn inside a project (J-15-INV): the server checks it is the project's own
+  const paymentTerms = optionalText(form, 'paymentTerms');
   const milestoneId = optionalText(form, 'milestoneId');
   const changeOrderId = optionalText(form, 'changeOrderId');
+
+  let lineItems: Array<{ description: string; hsnSac?: string; qty: number; unit: string; ratePaise: string; amountPaise: string }> | undefined;
+  const lineItemsRaw = optionalText(form, 'lineItemsJson');
+  if (lineItemsRaw) {
+    try {
+      const parsed = JSON.parse(lineItemsRaw);
+      if (Array.isArray(parsed) && parsed.length > 0) lineItems = parsed;
+    } catch {
+      // ignore invalid JSON
+    }
+  }
 
   const result = await load(await apiAsCaller(), API_ROUTES.raiseClientInvoice, {
     idempotencyKey: idempotencyKeyFrom(form),
     body: {
+      docType,
       projectId,
       invoiceDate,
       expectedOn,
+      ...(validUntil === undefined ? {} : { validUntil }),
       certifiedOn: certifiedOn ?? null,
       description: text(form, 'description'),
+      ...(paymentTerms === undefined ? {} : { paymentTerms }),
+      ...(lineItems === undefined ? {} : { lineItems }),
       taxableAmount,
       placeOfSupply: text(form, 'placeOfSupply'),
       clientGstin: gstin === undefined ? null : gstin.toUpperCase(),
+      ...(clientEmail === undefined ? {} : { clientEmail }),
       ...(address === undefined ? {} : { clientAddress: address }),
       ...(milestoneId === undefined ? {} : { milestoneId }),
       ...(changeOrderId === undefined ? {} : { changeOrderId }),
@@ -67,11 +84,13 @@ export async function raiseInvoice(_previous: ActionState, form: FormData): Prom
 
   revalidatePath('/money/client-billing');
   revalidatePath(`/projects/${projectId}/client-billing`);
-  // what it bills shows "Billed on" it there (J-15-INV)
   revalidatePath(`/projects/${projectId}/milestones`);
   revalidatePath(`/projects/${projectId}/change-orders`);
-  // raised from a project's own Client billing: stay in the project, with the new invoice open (CF-MNY-13)
-  redirect(form.get('inProject') === '1' ? `/projects/${projectId}/client-billing?invoice=${result.data.id}` : `/money/client-billing?invoice=${result.data.id}`);
+  redirect(
+    form.get('inProject') === '1'
+      ? `/projects/${projectId}/client-billing?docType=${docType}&invoice=${result.data.id}`
+      : `/money/client-billing?docType=${docType}&invoice=${result.data.id}`,
+  );
 }
 
 export async function recordReceipt(invoiceId: string, _previous: ActionState, form: FormData): Promise<ActionState> {
@@ -96,7 +115,6 @@ export async function recordReceipt(invoiceId: string, _previous: ActionState, f
   if (result.kind !== 'ok') return refused(result);
 
   revalidatePath('/money/client-billing');
-  // and the invoice's project's own list, which is where it may have been done from (as the raise does)
   revalidatePath(`/projects/${result.data.projectId}/client-billing`);
   return succeeded(`Recorded against ${result.data.number}.`);
 }
@@ -112,10 +130,55 @@ export async function cancelInvoice(invoiceId: string, _previous: ActionState, f
   if (result.kind !== 'ok') return refused(result);
 
   revalidatePath('/money/client-billing');
-  // and the invoice's project's own list, which is where it may have been done from (as the raise does)
   revalidatePath(`/projects/${result.data.projectId}/client-billing`);
-  // a cancelled invoice bills nothing, so what it billed stops showing "Billed on" it (J-15-INV)
   revalidatePath(`/projects/${result.data.projectId}/milestones`);
   revalidatePath(`/projects/${result.data.projectId}/change-orders`);
   return succeeded(`${result.data.number} is cancelled. Its number is not issued again.`);
+}
+
+export async function sendClientDoc(invoiceId: string, _previous: ActionState, form: FormData): Promise<ActionState> {
+  const recipientEmail = text(form, 'recipientEmail');
+  if (!recipientEmail || !recipientEmail.includes('@')) return failed('Enter a valid client email address.');
+  const subject = optionalText(form, 'subject');
+  const message = optionalText(form, 'message');
+
+  const result = await load(await apiAsCaller(), API_ROUTES.sendClientInvoice, {
+    params: { invoiceId },
+    body: {
+      recipientEmail,
+      ...(subject === undefined ? {} : { subject }),
+      ...(message === undefined ? {} : { message }),
+    },
+  });
+  if (result.kind !== 'ok') return refused(result);
+
+  revalidatePath('/money/client-billing');
+  revalidatePath(`/projects/${result.data.invoice.projectId}/client-billing`);
+  return succeeded(
+    result.data.dispatched
+      ? `Sent ${result.data.invoice.number} to ${recipientEmail} via ${result.data.channel}.`
+      : `Recorded send of ${result.data.invoice.number} to ${recipientEmail}.`,
+  );
+}
+
+export async function convertClientDoc(
+  invoiceId: string,
+  targetType: 'proforma' | 'tax_invoice',
+  inProject: boolean,
+  _previous: ActionState,
+  _form: FormData,
+): Promise<ActionState> {
+  const result = await load(await apiAsCaller(), API_ROUTES.convertClientInvoice, {
+    params: { invoiceId },
+    body: { targetType },
+  });
+  if (result.kind !== 'ok') return refused(result);
+
+  revalidatePath('/money/client-billing');
+  revalidatePath(`/projects/${result.data.projectId}/client-billing`);
+  redirect(
+    inProject
+      ? `/projects/${result.data.projectId}/client-billing?docType=${targetType}&invoice=${result.data.id}`
+      : `/money/client-billing?docType=${targetType}&invoice=${result.data.id}`,
+  );
 }

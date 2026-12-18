@@ -48,7 +48,9 @@ import {
   ClientInvoiceNotFound,
   TaxInvoiceRefused,
   cancelClientInvoice,
+  allocateCommercialDocNumber,
   getClientInvoice,
+  recordClientDocumentSend,
   listClientInvoices,
   moneyByMonth,
   prepareClientInvoice,
@@ -382,11 +384,13 @@ export function moneyRoutes(options: { readonly draftStatutoryOutputs: boolean }
     const tx = txOf(c);
     const state = c.req.query('state');
     if (state !== undefined && state !== 'issued' && state !== 'cancelled') return refuse(c, 'VALIDATION_FAILED', 'state must be issued or cancelled');
-    // one project when named (`authorize` has already answered 404 for one outside the caller's scope), else the
-    // caller's projects (ADR-0018); `null` is every project
+    const docTypeRaw = c.req.query('docType');
+    if (docTypeRaw !== undefined && docTypeRaw !== 'quote' && docTypeRaw !== 'proforma' && docTypeRaw !== 'tax_invoice') {
+      return refuse(c, 'VALIDATION_FAILED', 'docType must be quote, proforma or tax_invoice');
+    }
     const scope = scopeParam(projectScopeOf(c));
     const narrow = projectId !== undefined ? { projectIds: [projectId] } : scope === null ? {} : { projectIds: scope };
-    const paged = await listClientInvoices(tx, page, { ...narrow, state, q: c.req.query('q') });
+    const paged = await listClientInvoices(tx, page, { ...narrow, state, docType: docTypeRaw, q: c.req.query('q') });
     // the stats are the firm's, or the project's inside one — never the page's
     return c.json({ ...paged, summary: await receivablesSummary(tx, todayInIndia(new Date()), narrow) });
   });
@@ -495,21 +499,28 @@ export function moneyRoutes(options: { readonly draftStatutoryOutputs: boolean }
       environment,
     );
 
+    const docType = input.docType ?? 'tax_invoice';
     await tx.query('SAVEPOINT raise_invoice');
     try {
-      const allocated = await allocateNumber(tx, ctx, 'tax_invoice', new Date(`${input.invoiceDate}T12:00:00+05:30`));
+      const docNumber =
+        docType === 'tax_invoice'
+          ? (await allocateNumber(tx, ctx, 'tax_invoice', new Date(`${input.invoiceDate}T12:00:00+05:30`))).number
+          : await allocateCommercialDocNumber(tx, docType, input.invoiceDate);
       const invoice = await recordClientInvoice(tx, ctx, prepared, {
-        number: allocated.number,
+        docType,
+        number: docNumber,
         project: { id: project.id, code: project.code, clientName: project.clientName },
+        clientEmail: input.clientEmail ?? '',
         clientGstin: input.clientGstin,
         clientAddress: input.clientAddress ?? null,
-        // the firm as registered now and who signs for it (0158), kept with the invoice: its document names this supplier and
-        // this signatory however the profile changes
         supplier: { name: await currentTenantName(tx), address: profile.address, gstin: profile.gstin, signatory: profile.signatory },
         invoiceDate: input.invoiceDate,
         expectedOn: input.expectedOn,
+        validUntil: input.validUntil ?? null,
         certifiedOn: input.certifiedOn,
         description: input.description,
+        paymentTerms: input.paymentTerms ?? '',
+        lineItems: input.lineItems ?? [],
         tallyCompany: await currentTenantName(tx),
         milestoneId: input.milestoneId ?? null,
         changeOrderId: input.changeOrderId ?? null,
@@ -550,6 +561,129 @@ export function moneyRoutes(options: { readonly draftStatutoryOutputs: boolean }
       return refuse(c, 'VALIDATION_FAILED', parsed.error.issues[0]?.message ?? 'That invoice was not cancelled.');
     }
     return c.json(await cancelClientInvoice(txOf(c), tenantOf(c), invoiceId, parsed.data.reason));
+  });
+
+  app.post('/money/client-invoices/:invoiceId/send', async (c) => {
+    if (!(await mayPay(c))) return refuse(c, 'FORBIDDEN', 'You cannot send client billing documents.');
+    const invoiceId = c.req.param('invoiceId');
+    if (!z.uuid().safeParse(invoiceId).success) return refuse(c, 'NOT_FOUND', 'No such document.');
+    const body = z
+      .object({
+        recipientEmail: z.email(),
+        subject: z.string().max(200).optional(),
+        message: z.string().max(2000).optional(),
+      })
+      .safeParse(await c.req.json().catch(() => null));
+    if (!body.success) {
+      return refuse(c, 'VALIDATION_FAILED', body.error.issues[0]?.message ?? 'Provide a valid client email.');
+    }
+    const tx = txOf(c);
+    const updated = await recordClientDocumentSend(tx, invoiceId, body.data.recipientEmail);
+    const label =
+      updated.docType === 'quote' ? 'Quotation' : updated.docType === 'proforma' ? 'Proforma Invoice' : 'Tax Invoice';
+    const subject = body.data.subject?.trim() || `${label} ${updated.number} — ${updated.projectCode}`;
+    const totalInr = `₹${(Number(updated.total) / 100).toLocaleString('en-IN')}`;
+    const htmlContent = `<div style="font-family:sans-serif;line-height:1.6">
+      <p>Dear ${updated.clientName},</p>
+      <p>${body.data.message?.trim() || `Please find details of ${label} <strong>${updated.number}</strong> for project <strong>${updated.projectCode}</strong>.`}</p>
+      <p><strong>Total Amount:</strong> ${totalInr}<br/><strong>Date:</strong> ${updated.invoiceDate}<br/><strong>Payment Expected / Valid Until:</strong> ${updated.validUntil ?? updated.expectedOn}</p>
+      ${updated.paymentTerms ? `<p><strong>Payment Terms:</strong> ${updated.paymentTerms}</p>` : ''}
+      <p>Regards,<br/>${updated.supplier?.name ?? 'The Parallel Space Private Limited'}</p>
+    </div>`;
+
+    let dispatched = false;
+    let channel: 'smtp' | 'brevo' | 'recorded' = 'recorded';
+    const brevoKey = process.env['BREVO_API_KEY'];
+    if (brevoKey) {
+      try {
+        const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+          method: 'POST',
+          headers: { 'api-key': brevoKey, 'content-type': 'application/json' },
+          body: JSON.stringify({
+            sender: { name: updated.supplier?.name ?? 'The Parallel Space', email: process.env['SMTP_FROM'] ?? 'business@theparallelspace.in' },
+            to: [{ email: body.data.recipientEmail, name: updated.clientName }],
+            subject,
+            htmlContent,
+          }),
+        });
+        if (res.ok) {
+          dispatched = true;
+          channel = 'brevo';
+        }
+      } catch {
+        // Recorded in DB even if external relay fails
+      }
+    }
+    return c.json({ invoice: updated, dispatched, channel });
+  });
+
+  app.post('/money/client-invoices/:invoiceId/convert', async (c) => {
+    if (!(await mayPay(c))) return refuse(c, 'FORBIDDEN', 'You cannot convert client billing documents.');
+    const invoiceId = c.req.param('invoiceId');
+    if (!z.uuid().safeParse(invoiceId).success) return refuse(c, 'NOT_FOUND', 'No such document.');
+    const body = z
+      .object({
+        targetType: z.enum(['proforma', 'tax_invoice']),
+        invoiceDate: z.iso.date().optional(),
+        expectedOn: z.iso.date().optional(),
+      })
+      .safeParse(await c.req.json().catch(() => null));
+    if (!body.success) {
+      return refuse(c, 'VALIDATION_FAILED', body.error.issues[0]?.message ?? 'Invalid conversion target.');
+    }
+    const tx = txOf(c);
+    const ctx = tenantOf(c);
+    const source = await getClientInvoice(tx, invoiceId);
+    if (source.state === 'cancelled') return refuse(c, 'VALIDATION_FAILED', 'Cancelled documents cannot be converted.');
+    if (source.docType === 'tax_invoice') return refuse(c, 'VALIDATION_FAILED', 'Tax invoices cannot be converted.');
+    if (source.docType === 'proforma' && body.data.targetType === 'proforma') {
+      return refuse(c, 'VALIDATION_FAILED', 'This document is already a proforma invoice.');
+    }
+    const invDate = body.data.invoiceDate ?? todayInIndia(new Date());
+    const expOn = body.data.expectedOn ?? (source.expectedOn >= invDate ? source.expectedOn : invDate);
+    const profile = await getCompanyProfile(tx);
+    const prepared = await prepareClientInvoice(
+      tx,
+      {
+        taxableWire: source.taxable,
+        invoiceDate: invDate,
+        supplierGstin: profile.gstin,
+        placeOfSupply: source.placeOfSupply,
+      },
+      environment,
+    );
+    await tx.query('SAVEPOINT convert_invoice');
+    try {
+      const docNumber =
+        body.data.targetType === 'tax_invoice'
+          ? (await allocateNumber(tx, ctx, 'tax_invoice', new Date(`${invDate}T12:00:00+05:30`))).number
+          : await allocateCommercialDocNumber(tx, 'proforma', invDate);
+      const created = await recordClientInvoice(tx, ctx, prepared, {
+        docType: body.data.targetType,
+        number: docNumber,
+        project: { id: source.projectId, code: source.projectCode, clientName: source.clientName },
+        clientEmail: source.clientEmail,
+        clientGstin: source.clientGstin,
+        clientAddress: source.clientAddress,
+        supplier: { name: await currentTenantName(tx), address: profile.address, gstin: profile.gstin, signatory: profile.signatory },
+        invoiceDate: invDate,
+        expectedOn: expOn,
+        validUntil: source.validUntil,
+        certifiedOn: source.certifiedOn,
+        description: source.description,
+        paymentTerms: source.paymentTerms,
+        lineItems: source.lineItems,
+        tallyCompany: await currentTenantName(tx),
+        milestoneId: source.milestoneId,
+        changeOrderId: source.changeOrderId,
+        sourceDocId: source.id,
+      });
+      await tx.query('RELEASE SAVEPOINT convert_invoice');
+      return c.json(created, 201);
+    } catch (error) {
+      await tx.query('ROLLBACK TO SAVEPOINT convert_invoice');
+      throw error;
+    }
   });
 
   /**

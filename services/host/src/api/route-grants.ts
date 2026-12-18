@@ -140,6 +140,8 @@ export const ROUTE_GRANTS: Readonly<Record<string, RouteGrant>> = {
   [`GET ${V}/money/client-invoices/:invoiceId`]: m('client_billing', 'see client invoices'),
   [`POST ${V}/money/client-invoices`]: held('client_billing', 'approve_payment', 'raise invoices', MONEY),
   [`POST ${V}/money/client-invoices/:invoiceId/cancel`]: held('client_billing', 'approve_payment', 'cancel invoices', MONEY),
+  [`POST ${V}/money/client-invoices/:invoiceId/send`]: held('client_billing', 'approve_payment', 'send client billing documents', MONEY),
+  [`POST ${V}/money/client-invoices/:invoiceId/convert`]: held('client_billing', 'approve_payment', 'convert quotes and proforma invoices', MONEY),
   [`POST ${V}/money/client-invoices/:invoiceId/receipts`]: held('client_billing', 'approve_payment', 'record receipts', MONEY),
   [`GET ${V}/money/client-invoices/:invoiceId/document`]: m('client_billing', "download an invoice's document"),
   [`POST ${V}/money/client-invoices/:invoiceId/document`]: m('client_billing', "prepare an invoice's document"),

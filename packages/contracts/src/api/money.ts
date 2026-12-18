@@ -476,28 +476,45 @@ const positivePaise = paiseWire.regex(/^[1-9][0-9]*$/, 'an amount must be more t
  * production such an invoice is refused. A cancelled invoice keeps its number
  * and owes nothing.
  */
+export const clientDocType = z.enum(['quote', 'proforma', 'tax_invoice']);
+export type ClientDocType = z.infer<typeof clientDocType>;
+
+export const clientDocLineItem = z.object({
+  description: z.string().min(1).max(300),
+  hsnSac: z.string().max(20).optional(),
+  qty: z.number().positive(),
+  unit: z.string().max(30).default('Nos'),
+  ratePaise: paiseWire,
+  amountPaise: paiseWire,
+});
+export type ClientDocLineItem = z.infer<typeof clientDocLineItem>;
+
 export const clientInvoice = z.object({
   id: z.uuid(),
+  docType: clientDocType.default('tax_invoice'),
   number: z.string(),
   projectId: z.uuid(),
   projectCode: z.string(),
   clientName: z.string(),
+  clientEmail: z.string().default(''),
   clientGstin: z.string().nullable(),
-  /** The recipient's address as issued (0142); `null` for an invoice issued with none. */
   clientAddress: z.string().nullable(),
-  /**
-   * The supplier as the invoice was issued (0142): the firm's registered name, address and GSTIN then, and who signed for it
-   * (0158; `null` before then, or when the firm had named nobody). `null` before 0142.
-   */
-  supplier: z.object({ name: z.string(), address: z.string(), gstin: z.string().nullable(), signatory: z.string().nullable() }).nullable(),
-  /** What it bills (J-15-INV): a milestone of its project, or a variation the client signed off; `null` for neither. */
+  supplier: z.object({
+    name: z.string(),
+    address: z.string(),
+    gstin: z.string().nullable(),
+    signatory: z.string().nullable(),
+  }).nullable(),
   milestoneId: z.uuid().nullable(),
   changeOrderId: z.uuid().nullable(),
   invoiceDate: z.string(),
   expectedOn: z.string(),
+  validUntil: z.string().nullable().default(null),
   /** When the client certified the work billed — a certified receivable. */
   certifiedOn: z.string().nullable(),
   description: z.string(),
+  paymentTerms: z.string().default(''),
+  lineItems: z.array(clientDocLineItem).default([]),
   supplierState: z.string(),
   placeOfSupply: z.string(),
   supplyType: z.enum(['intra_state', 'inter_state']),
@@ -517,6 +534,10 @@ export const clientInvoice = z.object({
   provisional: z.boolean(),
   state: z.enum(['issued', 'cancelled']),
   cancelReason: z.string().nullable(),
+  sentAt: z.string().nullable().default(null),
+  sentToEmail: z.string().default(''),
+  sendCount: z.number().int().nonnegative().default(0),
+  sourceDocId: z.uuid().nullable().default(null),
   createdAt: z.string(),
 });
 export type ClientInvoice = z.infer<typeof clientInvoice>;
@@ -547,18 +568,23 @@ export type ClientInvoiceListResponse = z.infer<typeof clientInvoiceListResponse
  * inputs; the tax, the heads and the number are the server's.
  */
 export const raiseClientInvoiceInput = z.object({
+  docType: clientDocType.optional(),
   projectId: z.uuid(),
   /** What the invoice bills (J-15-INV): a milestone of the project, or a variation on it the client signed off; one, or neither. */
   milestoneId: z.uuid().nullable().optional(),
   changeOrderId: z.uuid().nullable().optional(),
   invoiceDate: z.iso.date(),
   expectedOn: z.iso.date(),
+  validUntil: z.iso.date().nullable().optional(),
   certifiedOn: z.iso.date().nullable(),
   description: z.string().max(500),
+  paymentTerms: z.string().max(500).optional(),
+  lineItems: z.array(clientDocLineItem).optional(),
   taxableAmount: paiseInput.regex(/^[1-9][0-9]*$/, 'An invoice needs a taxable value above nothing.'),
   placeOfSupply: z.string().regex(/^[0-9]{2}$/, 'A place of supply is a two-digit state code, the way a GSTIN begins.'),
   /** The recipient's GSTIN, held to its own check character as a vendor's and the firm's are (D-05); spaces dropped, upper-cased. */
   clientGstin: gstinInput.nullable(),
+  clientEmail: z.string().email().or(z.literal('')).optional(),
   /** The recipient's address, as the invoice is issued with it (Rule 46(e)); kept on the invoice, never read back from elsewhere. */
   clientAddress: z
     .string()

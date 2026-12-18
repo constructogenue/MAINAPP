@@ -38,12 +38,25 @@ export class ClientInvoiceNotFound extends Error {
   override readonly name = 'ClientInvoiceNotFound';
 }
 
+export type ClientDocType = 'quote' | 'proforma' | 'tax_invoice';
+
+export interface ClientDocLineItem {
+  readonly description: string;
+  readonly hsnSac?: string | undefined;
+  readonly qty: number;
+  readonly unit: string;
+  readonly ratePaise: string;
+  readonly amountPaise: string;
+}
+
 export interface ClientInvoice {
   readonly id: string;
+  readonly docType: ClientDocType;
   readonly number: string;
   readonly projectId: string;
   readonly projectCode: string;
   readonly clientName: string;
+  readonly clientEmail: string;
   readonly clientGstin: string | null;
   readonly clientAddress: string | null;
   readonly supplier: { readonly name: string; readonly address: string; readonly gstin: string | null; readonly signatory: string | null } | null;
@@ -52,8 +65,11 @@ export interface ClientInvoice {
   readonly changeOrderId: string | null;
   readonly invoiceDate: string;
   readonly expectedOn: string;
+  readonly validUntil: string | null;
   readonly certifiedOn: string | null;
   readonly description: string;
+  readonly paymentTerms: string;
+  readonly lineItems: readonly ClientDocLineItem[];
   readonly supplierState: string;
   readonly placeOfSupply: string;
   readonly supplyType: 'intra_state' | 'inter_state';
@@ -75,15 +91,21 @@ export interface ClientInvoice {
   readonly provisional: boolean;
   readonly state: 'issued' | 'cancelled';
   readonly cancelReason: string | null;
+  readonly sentAt: string | null;
+  readonly sentToEmail: string;
+  readonly sendCount: number;
+  readonly sourceDocId: string | null;
   readonly createdAt: string;
 }
 
 type InvoiceRow = {
   id: string;
+  doc_type: string;
   number: string;
   project_id: string;
   project_code: string;
   client_name: string;
+  client_email: string;
   client_gstin: string | null;
   client_address: string | null;
   supplier_name: string | null;
@@ -94,8 +116,11 @@ type InvoiceRow = {
   change_order_id: string | null;
   invoice_date: string;
   expected_on: string;
+  valid_until: string | null;
   certified_on: string | null;
   description: string;
+  payment_terms: string;
+  line_items_json: ClientDocLineItem[] | null;
   supplier_state: string;
   place_of_supply: string;
   supply_type: string;
@@ -112,21 +137,26 @@ type InvoiceRow = {
   provisional: boolean;
   state: string;
   cancel_reason: string | null;
+  sent_at: string | null;
+  sent_to_email: string;
+  send_count: number;
+  source_doc_id: string | null;
   created_at: string;
 };
 
-const INVOICE_SELECT = `SELECT i.id, i.number, i.project_id, i.project_code, i.client_name, i.client_gstin, i.client_address,
+const INVOICE_SELECT = `SELECT i.id, i.doc_type, i.number, i.project_id, i.project_code, i.client_name, i.client_email, i.client_gstin, i.client_address,
          i.supplier_name, i.supplier_address, i.supplier_gstin, i.supplier_signatory,
          i.milestone_id::text AS milestone_id, i.change_order_id::text AS change_order_id,
          i.invoice_date::text AS invoice_date, i.expected_on::text AS expected_on,
-         i.certified_on::text AS certified_on, i.description, i.supplier_state, i.place_of_supply,
+         i.valid_until::text AS valid_until,
+         i.certified_on::text AS certified_on, i.description, i.payment_terms, i.line_items_json, i.supplier_state, i.place_of_supply,
          i.supply_type, i.taxable::text AS taxable, i.gst_rate_bp, i.cgst::text AS cgst,
          i.sgst::text AS sgst, i.igst::text AS igst, i.round_off::text AS round_off,
          i.total::text AS total,
          COALESCE(r.received, 0)::text AS received,
          COALESCE(r.tds_deducted, 0)::text AS tds_deducted,
-         (CASE WHEN i.state = 'cancelled' THEN 0 ELSE i.total - COALESCE(r.received, 0) - COALESCE(r.tds_deducted, 0) END)::text AS balance,
-         i.provisional, i.state, i.cancel_reason, i.created_at::text AS created_at
+         (CASE WHEN i.state = 'cancelled' OR i.doc_type <> 'tax_invoice' THEN 0 ELSE i.total - COALESCE(r.received, 0) - COALESCE(r.tds_deducted, 0) END)::text AS balance,
+         i.provisional, i.state, i.cancel_reason, i.sent_at::text AS sent_at, i.sent_to_email, i.send_count, i.source_doc_id::text AS source_doc_id, i.created_at::text AS created_at
     FROM finance.client_invoices i
     LEFT JOIN (
       SELECT tenant_id, invoice_id, SUM(amount) AS received, SUM(tds_deducted) AS tds_deducted
@@ -135,12 +165,15 @@ const INVOICE_SELECT = `SELECT i.id, i.number, i.project_id, i.project_code, i.c
     ) r ON r.tenant_id = i.tenant_id AND r.invoice_id = i.id`;
 
 function toInvoice(r: InvoiceRow): ClientInvoice {
+  const docType: ClientDocType = r.doc_type === 'quote' || r.doc_type === 'proforma' ? r.doc_type : 'tax_invoice';
   return {
     id: r.id,
+    docType,
     number: r.number,
     projectId: r.project_id,
     projectCode: r.project_code,
     clientName: r.client_name,
+    clientEmail: r.client_email ?? '',
     clientGstin: r.client_gstin,
     clientAddress: r.client_address,
     supplier: r.supplier_name === null ? null : { name: r.supplier_name, address: r.supplier_address ?? '', gstin: r.supplier_gstin, signatory: r.supplier_signatory },
@@ -148,8 +181,11 @@ function toInvoice(r: InvoiceRow): ClientInvoice {
     changeOrderId: r.change_order_id,
     invoiceDate: r.invoice_date,
     expectedOn: r.expected_on,
+    validUntil: r.valid_until,
     certifiedOn: r.certified_on,
     description: r.description,
+    paymentTerms: r.payment_terms ?? '',
+    lineItems: Array.isArray(r.line_items_json) ? r.line_items_json : [],
     supplierState: r.supplier_state,
     placeOfSupply: r.place_of_supply,
     supplyType: r.supply_type === 'inter_state' ? 'inter_state' : 'intra_state',
@@ -167,6 +203,10 @@ function toInvoice(r: InvoiceRow): ClientInvoice {
     provisional: r.provisional,
     state: r.state === 'cancelled' ? 'cancelled' : 'issued',
     cancelReason: r.cancel_reason,
+    sentAt: r.sent_at,
+    sentToEmail: r.sent_to_email ?? '',
+    sendCount: r.send_count ?? 0,
+    sourceDocId: r.source_doc_id,
     createdAt: r.created_at,
   };
 }
@@ -240,46 +280,58 @@ export async function recordClientInvoice(
   ctx: TenantContext,
   prepared: InvoicePreparation,
   input: {
+    readonly docType?: ClientDocType | undefined;
     readonly number: string;
     readonly project: { readonly id: string; readonly code: string; readonly clientName: string };
+    readonly clientEmail?: string | undefined;
     readonly clientGstin: string | null;
     readonly clientAddress: string | null;
     /** The firm as registered when the invoice is issued: kept with it, never read back from the profile after. */
     readonly supplier: { readonly name: string; readonly address: string; readonly gstin: string | null; readonly signatory: string | null };
     readonly invoiceDate: string;
     readonly expectedOn: string;
+    readonly validUntil?: string | null | undefined;
     readonly certifiedOn: string | null;
     readonly description: string;
+    readonly paymentTerms?: string | undefined;
+    readonly lineItems?: readonly ClientDocLineItem[] | undefined;
     readonly tallyCompany: string;
     /** What it bills, checked by the composition root against the project (J-15-INV). */
     readonly milestoneId?: string | null | undefined;
     readonly changeOrderId?: string | null | undefined;
+    readonly sourceDocId?: string | null | undefined;
   },
 ): Promise<ClientInvoice> {
   if (input.expectedOn < input.invoiceDate) {
     throw new TaxInvoiceRefused('Payment cannot be expected before the invoice is dated.');
   }
+  const docType: ClientDocType = input.docType ?? 'tax_invoice';
   const id = randomUUID();
   await tx.query(
     `INSERT INTO finance.client_invoices
-       (tenant_id, id, number, project_id, project_code, client_name, client_gstin, invoice_date,
-        expected_on, certified_on, description, supplier_state, place_of_supply, supply_type,
+       (tenant_id, id, doc_type, number, project_id, project_code, client_name, client_email, client_gstin, invoice_date,
+        expected_on, valid_until, certified_on, description, payment_terms, line_items_json, supplier_state, place_of_supply, supply_type,
         taxable, gst_rate_bp, cgst, sgst, igst, round_off, total, provisional, rows_used, created_by, client_address,
-        supplier_name, supplier_address, supplier_gstin, supplier_signatory, milestone_id, change_order_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8::date, $9::date, $10::date, $11, $12, $13, $14,
-             $15, $16, $17, $18, $19, $20, $21, $22, $23::jsonb, $24, $25, $26, $27, $28, $29, $30, $31)`,
+        supplier_name, supplier_address, supplier_gstin, supplier_signatory, milestone_id, change_order_id, source_doc_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::date, $11::date, $12::date, $13::date, $14, $15, $16::jsonb, $17, $18, $19,
+             $20, $21, $22, $23, $24, $25, $26, $27, $28::jsonb, $29, $30, $31, $32, $33, $34, $35, $36, $37)`,
     [
       ctx.tenantId,
       id,
+      docType,
       input.number,
       input.project.id,
       input.project.code,
       input.project.clientName,
+      input.clientEmail?.trim() ?? '',
       input.clientGstin,
       input.invoiceDate,
       input.expectedOn,
+      input.validUntil ?? null,
       input.certifiedOn,
       input.description,
+      input.paymentTerms?.trim() ?? '',
+      JSON.stringify(input.lineItems ?? []),
       prepared.supplierState,
       prepared.placeOfSupply,
       prepared.tax.supplyType,
@@ -301,14 +353,12 @@ export async function recordClientInvoice(
       input.supplier.signatory === null || input.supplier.signatory.trim() === '' ? null : input.supplier.signatory.trim(),
       input.milestoneId ?? null,
       input.changeOrderId ?? null,
+      input.sourceDocId ?? null,
     ],
   );
 
-  // A voucher computed from a provisional rate is never handed to a Tally
-  // connector, draft or not (ADR-0014, addendums): the invoice is recorded and
-  // shown as a draft, and its voucher is staged only when no provisional row is
-  // behind it.
-  if (!prepared.provisional) {
+  // Quotes and Proforma Invoices are commercial documents and never generate Tally Sales vouchers.
+  if (!prepared.provisional && docType === 'tax_invoice') {
     const remoteId = `invoice:${id}`;
     const xml = buildVoucherXml({
       remoteId,
@@ -404,6 +454,7 @@ export interface ClientInvoicePage {
 /** Invoices, newest first. `projectIds` narrows to a client login's projects. */
 export interface ClientInvoiceFilter {
   readonly projectIds?: readonly string[] | undefined;
+  readonly docType?: ClientDocType | undefined;
   /** `issued` or `cancelled`. */
   readonly state?: string | undefined;
   /** ILIKE over the number, the client's name or the project code — the list's search box. */
@@ -415,10 +466,12 @@ export async function listClientInvoices(tx: TxLike, page: PageQuery, filter: Cl
     filter.projectIds === undefined ? null : [...filter.projectIds],
     filter.state ?? null,
     searchPattern(filter.q),
+    filter.docType ?? null,
   ];
   const where = `($1::uuid[] IS NULL OR i.project_id = ANY($1::uuid[]))
                AND ($2::text IS NULL OR i.state = $2)
-               AND ($3::text IS NULL OR i.number ILIKE $3 OR i.client_name ILIKE $3 OR i.project_code ILIKE $3)`;
+               AND ($3::text IS NULL OR i.number ILIKE $3 OR i.client_name ILIKE $3 OR i.project_code ILIKE $3)
+               AND ($4::text IS NULL OR i.doc_type = $4)`;
   const k = keyset(page, 'i.invoice_date', 'i.id', 'date', true, params.length + 1);
   const rows = await tx.query<InvoiceRow>(
     `${INVOICE_SELECT}
@@ -477,6 +530,7 @@ export async function receivablesSummary(
                          GROUP BY tenant_id, invoice_id
                       ) r ON r.tenant_id = i.tenant_id AND r.invoice_id = i.id
                      WHERE i.state = 'issued'
+                       AND i.doc_type = 'tax_invoice'
                        AND (${projectsParam}::uuid[] IS NULL OR i.project_id = ANY(${projectsParam}::uuid[]))`;
   const [totals] = await tx.query<{
     invoiced: string;
@@ -514,4 +568,38 @@ export async function receivablesSummary(
         ? null
         : { number: next.number, expectedOn: next.expected_on, certifiedOn: next.certified_on, balance: next.balance },
   };
+}
+
+export async function allocateCommercialDocNumber(
+  tx: TxLike,
+  docType: 'quote' | 'proforma',
+  dateStr: string,
+): Promise<string> {
+  const prefix = docType === 'quote' ? 'QT' : 'PI';
+  const year = dateStr.slice(0, 4) || String(new Date().getFullYear());
+  const rows = await tx.query<{ cnt: number }>(
+    `SELECT COUNT(*)::int AS cnt FROM finance.client_invoices WHERE doc_type = $1`,
+    [docType],
+  );
+  const seq = (rows[0]?.cnt ?? 0) + 1;
+  return `${prefix}/${year}/${String(seq).padStart(4, '0')}`;
+}
+
+export async function recordClientDocumentSend(
+  tx: TxLike,
+  invoiceId: string,
+  recipientEmail: string,
+): Promise<ClientInvoice> {
+  const rows = await tx.query<{ id: string }>(
+    `UPDATE finance.client_invoices
+        SET sent_at = now(),
+            sent_to_email = $2,
+            send_count = send_count + 1,
+            client_email = CASE WHEN client_email = '' THEN $2 ELSE client_email END
+      WHERE id = $1
+      RETURNING id`,
+    [invoiceId, recipientEmail.trim()],
+  );
+  if (rows.length === 0) throw new ClientInvoiceNotFound('No such client document.');
+  return getClientInvoice(tx, invoiceId);
 }

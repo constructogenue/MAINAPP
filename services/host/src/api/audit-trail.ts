@@ -214,6 +214,8 @@ export const AUDITED: Readonly<Record<string, Audited | Exempt>> = {
   [`POST ${V}/money/bills/:billId/pay`]: audited('vendor_payment', 'paid', A(), row('finance.vendor_payments')),
   [`POST ${V}/money/client-invoices`]: audited('client_invoice', 'raised', A(), row('finance.client_invoices')),
   [`POST ${V}/money/client-invoices/:invoiceId/cancel`]: audited('client_invoice', 'cancelled', P('invoiceId'), row('finance.client_invoices')),
+  [`POST ${V}/money/client-invoices/:invoiceId/send`]: audited('client_invoice', 'sent_to_client', P('invoiceId'), row('finance.client_invoices')),
+  [`POST ${V}/money/client-invoices/:invoiceId/convert`]: audited('client_invoice', 'converted', A(), row('finance.client_invoices')),
   [`POST ${V}/money/client-invoices/:invoiceId/receipts`]: audited('client_receipt', 'recorded', { created: 'finance.client_receipts', under: 'invoice_id', of: P('invoiceId') }, row('finance.client_receipts')),
   [`POST ${V}/money/retention/:holdingId/release`]: audited('retention_holding', 'released', P('holdingId'), row('procurement.retention_holdings', [
     {

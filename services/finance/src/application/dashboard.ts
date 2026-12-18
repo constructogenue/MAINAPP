@@ -120,6 +120,7 @@ export async function receivablesAgeing(
           GROUP BY tenant_id, invoice_id
        ) r ON r.tenant_id = i.tenant_id AND r.invoice_id = i.id
       WHERE i.state = 'issued'
+        AND i.doc_type = 'tax_invoice'
         AND i.total - COALESCE(r.received, 0) > 0
         AND ($2::uuid[] IS NULL OR i.project_id = ANY($2::uuid[]))
       ORDER BY days_past DESC, i.number`,

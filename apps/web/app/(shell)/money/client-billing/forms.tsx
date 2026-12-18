@@ -2,61 +2,239 @@
 
 import { useState, type ReactNode } from 'react';
 import { Choice, Field, Form, MoneyField, Notes, Notice, type ActionState } from '@cog/design-system';
-import { cancelInvoice, raiseInvoice, recordReceipt } from './actions';
+import type { ClientDocType } from '@cog/contracts';
+import { cancelInvoice, convertClientDoc, raiseInvoice, recordReceipt, sendClientDoc } from './actions';
+
+interface LineDraft {
+  description: string;
+  hsnSac: string;
+  qty: string;
+  unit: string;
+  rateRupees: string;
+}
 
 /**
- * Raising a tax invoice. The taxable value and where the site is are the
- * inputs; the GST, which heads it falls under and the number are the server's.
+ * Raising a Quote, Proforma Invoice, or Tax Invoice with optional line items.
  */
 export function RaiseInvoiceForm({
   projects,
   inProject = false,
   projectId,
+  defaultDocType = 'tax_invoice',
   bills,
 }: {
   projects: ReadonlyArray<readonly [string, string]>;
-  /** Drawn on a project's own page: the invoice opens there, not on the firm's list (CF-MNY-13). */
   inProject?: boolean;
-  /** The project the form is drawn inside: preselected, not left at "Choose…" (J-15 c). */
   projectId?: string | undefined;
-  /**
-   * Inside a project, what the invoice may bill (J-15-INV): its milestones, and its variations the client signed off. Not
-   * offered on the firm's list, where the project is still to be chosen.
-   */
-  /** What an invoice on this project may bill; `read: false` when that could not be read, so no choice is offered as empty. */
+  defaultDocType?: ClientDocType;
   bills?:
     | { readonly read: true; readonly milestones: ReadonlyArray<readonly [string, string]>; readonly variations: ReadonlyArray<readonly [string, string]> }
     | { readonly read: false }
     | undefined;
 }): ReactNode {
+  const [docType, setDocType] = useState<ClientDocType>(defaultDocType);
+  const [lines, setLines] = useState<LineDraft[]>([]);
+
+  const computedLineTotal = lines.reduce((sum, l) => {
+    const q = Number(l.qty || 0);
+    const r = Number(l.rateRupees || 0);
+    return sum + (Number.isFinite(q * r) ? q * r : 0);
+  }, 0);
+
+  const serializedLines = JSON.stringify(
+    lines
+      .filter((l) => l.description.trim() !== '' && Number(l.qty) > 0 && Number(l.rateRupees) >= 0)
+      .map((l) => {
+        const qty = Number(l.qty);
+        const ratePaise = String(Math.round(Number(l.rateRupees) * 100));
+        const amountPaise = String(Math.round(qty * Number(l.rateRupees) * 100));
+        return {
+          description: l.description.trim(),
+          ...(l.hsnSac.trim() ? { hsnSac: l.hsnSac.trim() } : {}),
+          qty,
+          unit: l.unit.trim() || 'Nos',
+          ratePaise,
+          amountPaise,
+        };
+      }),
+  );
+
+  const submitLabel =
+    docType === 'quote' ? 'Create quotation' : docType === 'proforma' ? 'Issue proforma invoice' : 'Raise tax invoice';
+
   return (
-    <Form action={raiseInvoice} submitLabel="Raise the invoice" pendingLabel="Raising…">
+    <Form action={raiseInvoice} submitLabel={submitLabel} pendingLabel="Creating…">
       {inProject ? <input type="hidden" name="inProject" value="1" /> : null}
-      <Choice name="projectId" label="Project" required options={projects} {...(projectId === undefined ? {} : { defaultValue: projectId })} />
+      <input type="hidden" name="lineItemsJson" value={serializedLines} />
+
       <div className="row">
-        <MoneyField name="taxableAmount" label="Taxable value" required hint="Before GST." />
+        <div className="field">
+          <label htmlFor="f-docType">Document type</label>
+          <select
+            id="f-docType"
+            name="docType"
+            value={docType}
+            onChange={(e) => setDocType(e.target.value as ClientDocType)}
+          >
+            <option value="quote">Quotation / Estimate</option>
+            <option value="proforma">Proforma Invoice (PI)</option>
+            <option value="tax_invoice">Tax Invoice (GST)</option>
+          </select>
+        </div>
+        <Choice name="projectId" label="Project" required options={projects} {...(projectId === undefined ? {} : { defaultValue: projectId })} />
+      </div>
+
+      <div className="erp-card" style={{ marginBottom: 12 }}>
+        <div className="erp-card-head">
+          <span>Line Items Breakdown (Optional — auto-calculates Taxable Value)</span>
+          <button
+            type="button"
+            className="erp-btn erp-btn-sm"
+            onClick={() => setLines([...lines, { description: '', hsnSac: '9954', qty: '1', unit: 'Sqft', rateRupees: '' }])}
+          >
+            + Add Line Item
+          </button>
+        </div>
+        {lines.length > 0 && (
+          <div className="erp-table-wrap">
+            <table className="erp-table">
+              <thead>
+                <tr>
+                  <th>Description</th>
+                  <th>HSN/SAC</th>
+                  <th>Qty</th>
+                  <th>Unit</th>
+                  <th>Rate (INR)</th>
+                  <th>Amount</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {lines.map((l, idx) => {
+                  const amt = (Number(l.qty || 0) * Number(l.rateRupees || 0)) || 0;
+                  return (
+                    <tr key={idx}>
+                      <td>
+                        <input
+                          className="erp-input"
+                          placeholder="Item / Scope description"
+                          value={l.description}
+                          onChange={(e) => {
+                            const next = [...lines];
+                            next[idx] = { ...l, description: e.target.value };
+                            setLines(next);
+                          }}
+                        />
+                      </td>
+                      <td>
+                        <input
+                          className="erp-input"
+                          style={{ width: 90 }}
+                          value={l.hsnSac}
+                          onChange={(e) => {
+                            const next = [...lines];
+                            next[idx] = { ...l, hsnSac: e.target.value };
+                            setLines(next);
+                          }}
+                        />
+                      </td>
+                      <td>
+                        <input
+                          type="number"
+                          step="0.01"
+                          className="erp-input"
+                          style={{ width: 80 }}
+                          value={l.qty}
+                          onChange={(e) => {
+                            const next = [...lines];
+                            next[idx] = { ...l, qty: e.target.value };
+                            setLines(next);
+                          }}
+                        />
+                      </td>
+                      <td>
+                        <input
+                          className="erp-input"
+                          style={{ width: 75 }}
+                          value={l.unit}
+                          onChange={(e) => {
+                            const next = [...lines];
+                            next[idx] = { ...l, unit: e.target.value };
+                            setLines(next);
+                          }}
+                        />
+                      </td>
+                      <td>
+                        <input
+                          type="number"
+                          step="0.01"
+                          className="erp-input"
+                          style={{ width: 110 }}
+                          placeholder="0.00"
+                          value={l.rateRupees}
+                          onChange={(e) => {
+                            const next = [...lines];
+                            next[idx] = { ...l, rateRupees: e.target.value };
+                            setLines(next);
+                          }}
+                        />
+                      </td>
+                      <td className="erp-mono">₹{amt.toLocaleString('en-IN')}</td>
+                      <td>
+                        <button
+                          type="button"
+                          className="erp-btn erp-btn-danger erp-btn-sm"
+                          onClick={() => setLines(lines.filter((_, i) => i !== idx))}
+                        >
+                          ×
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      <div className="row">
+        <MoneyField
+          key={`taxable-${lines.length > 0 && computedLineTotal > 0 ? computedLineTotal : 'manual'}`}
+          name="taxableAmount"
+          label="Taxable value"
+          required
+          {...(lines.length > 0 && computedLineTotal > 0 ? { defaultValue: String(Math.round(computedLineTotal * 100) / 100) } : {})}
+          hint="Before GST (auto-filled from line items if added)."
+        />
         <Field
           name="placeOfSupply"
           label="Site's state code"
           required
-          hint="Two digits, the way a GSTIN begins — 29 is Karnataka, 27 Maharashtra."
+          defaultValue="09"
+          hint="Two digits, the way a GSTIN begins — 09 UP, 07 Delhi, 06 Haryana, 29 Karnataka."
         />
       </div>
       <div className="row">
         <Field name="invoiceDate" label="Dated" type="date" required />
-        <Field name="expectedOn" label="Payment expected" type="date" required />
-        <Field name="certifiedOn" label="Work certified on" type="date" hint="Optional." />
+        <Field name="expectedOn" label={docType === 'quote' ? 'Target decision / payment date' : 'Payment expected'} type="date" required />
+        {docType === 'tax_invoice' ? (
+          <Field name="certifiedOn" label="Work certified on" type="date" hint="Optional." />
+        ) : (
+          <Field name="validUntil" label="Valid until" type="date" hint="Optional validity date for quote/PI." />
+        )}
       </div>
-      <Field name="clientGstin" label="Client's GSTIN" hint="Optional. Fifteen characters." />
-      <Notes name="clientAddress" label="Client's address" rows={2} hint="As it goes on the tax invoice. Optional." />
-      {/* each choice's own "—" is "none": an invoice need bill neither (J-15-INV) */}
+      <div className="row">
+        <Field name="clientEmail" label="Client email" type="email" hint="Used to send this document directly." />
+        <Field name="clientGstin" label="Client's GSTIN" hint="Optional. Fifteen characters." />
+      </div>
+      <Notes name="clientAddress" label="Client's address" rows={2} hint="As it goes on the document. Optional." />
+      <Field name="paymentTerms" label="Payment & commercial terms" hint="Optional (e.g. 50% advance, 40% on delivery, 10% on handover)." />
       {bills === undefined ? null : !bills.read ? (
         <Notice tone="warn" title="What this invoice bills cannot be chosen just now">
-          The project&apos;s milestones and signed variations could not be read, so this invoice would bill neither. Reload the
-          page to choose one, or raise it as it is.
+          The project&apos;s milestones and signed variations could not be read, so this invoice would bill neither.
         </Notice>
       ) : bills.milestones.length === 0 && bills.variations.length === 0 ? null : (
-        // each choice only when there is something to choose: no milestone kept (or the firm keeps none), no variation signed
         <div className="row">
           {bills.milestones.length === 0 ? null : (
             <Choice
@@ -64,31 +242,63 @@ export function RaiseInvoiceForm({
               label="Bills the milestone"
               defaultValue=""
               options={bills.milestones}
-              hint="Optional: the stage this invoice bills, so the milestone shows it billed."
+              hint="Optional: the stage this document covers."
             />
           )}
-          {/* named as the API names it, so a refusal of it lands on this field (J-15-INV) */}
           {bills.variations.length === 0 ? null : (
             <Choice
               name="changeOrderId"
               label={bills.milestones.length === 0 ? 'Bills the variation' : 'Or bills the variation'}
               defaultValue=""
               options={bills.variations}
-              hint={bills.milestones.length === 0 ? 'Optional: a variation the client signed off.' : 'Optional: a variation the client signed off. One milestone or one variation, not both.'}
+              hint="Optional: a signed variation."
             />
           )}
         </div>
       )}
-      <Notes name="description" label="What it bills" rows={2} />
+      <Notes name="description" label="Subject / What it covers" rows={2} />
     </Form>
   );
 }
 
-/**
- * A receipt, while something is still due (CF-MNY-14: the server refuses one over the balance). The section stays
- * mounted when the balance reaches nothing, so the receipt that cleared it keeps its confirmation: the form goes, the
- * sentence saying what was recorded stays.
- */
+export function SendClientDocForm({
+  invoiceId,
+  defaultEmail,
+  docLabel,
+}: {
+  invoiceId: string;
+  defaultEmail: string;
+  docLabel: string;
+}): ReactNode {
+  return (
+    <Form action={sendClientDoc.bind(null, invoiceId)} submitLabel={`Send ${docLabel} to client`} pendingLabel="Sending…">
+      <div className="row">
+        <Field name="recipientEmail" label="Client email" type="email" required defaultValue={defaultEmail} />
+        <Field name="subject" label="Email subject (optional)" placeholder={`${docLabel} from The Parallel Space`} />
+      </div>
+      <Notes name="message" label="Covering note (optional)" rows={2} />
+    </Form>
+  );
+}
+
+export function ConvertClientDocForm({
+  invoiceId,
+  targetType,
+  inProject,
+  label,
+}: {
+  invoiceId: string;
+  targetType: 'proforma' | 'tax_invoice';
+  inProject: boolean;
+  label: string;
+}): ReactNode {
+  return (
+    <Form action={convertClientDoc.bind(null, invoiceId, targetType, inProject)} submitLabel={label} pendingLabel="Converting…">
+      <input type="hidden" name="targetType" value={targetType} />
+    </Form>
+  );
+}
+
 export function ReceiptSection({ invoiceId, due }: { invoiceId: string; due: boolean }): ReactNode {
   const [recorded, setRecorded] = useState<string | null>(null);
   const record = async (previous: ActionState, form: FormData): Promise<ActionState> => {
@@ -115,12 +325,12 @@ function RecordReceiptForm({ action }: { action: (previous: ActionState, form: F
 
 export function CancelInvoiceForm({ invoiceId }: { invoiceId: string }): ReactNode {
   return (
-    <Form action={cancelInvoice.bind(null, invoiceId)} submitLabel="Cancel this invoice" pendingLabel="Cancelling…">
+    <Form action={cancelInvoice.bind(null, invoiceId)} submitLabel="Cancel this document" pendingLabel="Cancelling…">
       <Field
         name="reason"
         label="Why it is cancelled"
         required
-        hint="The number stays with this invoice. Once anything is received it cannot be cancelled."
+        hint="The number stays with this document. Once anything is received it cannot be cancelled."
       />
     </Form>
   );

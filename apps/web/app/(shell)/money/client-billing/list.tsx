@@ -14,7 +14,7 @@ import { pageLinks, pageState } from '../../../../lib/paging';
 import { chooseColumns } from '../../../actions/preferences';
 import { ViewsMenu } from '../../../_components/views-menu';
 import { ProjectPageHeader } from '../../projects/[projectId]/header';
-import { CancelInvoiceForm, RaiseInvoiceForm, ReceiptSection } from './forms';
+import { CancelInvoiceForm, ConvertClientDocForm, RaiseInvoiceForm, ReceiptSection, SendClientDocForm } from './forms';
 import { DownloadPdf } from '../../purchase-orders/[id]/download-pdf';
 
 /** What the pane says when its PDF did not come straight back (the document route's `pdf`). */
@@ -39,13 +39,20 @@ const PDF_WORDS: Readonly<Record<string, string>> = {
  * An invoice resting on a provisional rate is a draft (ADR-0014 addendums;
  * STATUTORY_OUTPUTS=draft) and says so. Every figure is the server's.
  */
-const FIRM_KEYS = ['project', 'state', 'q'] as const;
-const PROJECT_KEYS = ['state', 'q'] as const;
-const VALUE = 'Know what each client still owes and when it is expected, before the month closes.';
+const FIRM_KEYS = ['docType', 'project', 'state', 'q'] as const;
+const PROJECT_KEYS = ['docType', 'state', 'q'] as const;
+const VALUE = 'Send quotes, proforma invoices and GST tax invoices to clients, track sends and receivables.';
+
+const DOC_TYPE_LABEL: Record<string, string> = {
+  quote: 'Quote',
+  proforma: 'Proforma',
+  tax_invoice: 'Tax Invoice',
+};
 
 const FIRM_COLUMNS: readonly Column[] = [
   { key: 'dated', label: 'Dated', p: 3, num: true, date: true },
-  { key: 'invoice', label: 'Invoice', p: 1 },
+  { key: 'invoice', label: 'Document', p: 1 },
+  { key: 'type', label: 'Type', p: 2 },
   { key: 'client', label: 'Client', p: 3 },
   { key: 'project', label: 'Project', p: 3 },
   { key: 'status', label: 'Status', p: 2 },
@@ -56,9 +63,12 @@ const FIRM_COLUMNS: readonly Column[] = [
 
 function status(i: ClientInvoice, today: string): ReactNode {
   if (i.state === 'cancelled') return <Pill tone="idle">Cancelled</Pill>;
+  if (i.docType !== 'tax_invoice') {
+    return i.sendCount > 0 ? <Pill tone="ok">Sent ({i.sendCount})</Pill> : <Pill tone="idle">Draft</Pill>;
+  }
   if (i.balance === '0') return <Pill tone="ok">Paid</Pill>;
   if (i.expectedOn < today) return <Pill tone="warn">Overdue</Pill>;
-  return <Pill tone="idle">Due</Pill>;
+  return i.sendCount > 0 ? <Pill tone="active">Sent · Due</Pill> : <Pill tone="idle">Due</Pill>;
 }
 
 export async function ClientBillingList({ params: raw, project }: { params: Record<string, string | undefined>; project: Project | null }): Promise<ReactNode> {
@@ -74,17 +84,19 @@ export async function ClientBillingList({ params: raw, project }: { params: Reco
   const params = withView(raw, view?.criteria ?? null);
 
   const projectFilter = project === null ? (params['project'] ?? '') : project.id;
+  const docTypeAsked = params['docType'] ?? '';
+  const docTypeFilter = docTypeAsked === 'quote' || docTypeAsked === 'proforma' || docTypeAsked === 'tax_invoice' ? docTypeAsked : '';
   const stateAsked = params['state'] ?? '';
   const stateFilter = stateAsked === 'issued' || stateAsked === 'cancelled' ? stateAsked : '';
   const q = (params['q'] ?? '').trim();
-  const anyFilter = (project === null && projectFilter !== '') || stateFilter !== '' || q !== '';
+  const anyFilter = (project === null && projectFilter !== '') || docTypeFilter !== '' || stateFilter !== '' || q !== '';
   const limit = pageSizeOf(params);
   const paging = pageState(params, '', limit);
   const openId = params['invoice'] ?? null;
 
   const [views, list, ageing, projects, prefs, me] = await Promise.all([
     viewsRead,
-    load(client, API_ROUTES.listClientInvoices, { query: { ...paging.query, ...(projectFilter === '' ? {} : { projectId: projectFilter }), ...(stateFilter === '' ? {} : { state: stateFilter }), ...(q === '' ? {} : { q }) } }),
+    load(client, API_ROUTES.listClientInvoices, { query: { ...paging.query, ...(projectFilter === '' ? {} : { projectId: projectFilter }), ...(docTypeFilter === '' ? {} : { docType: docTypeFilter }), ...(stateFilter === '' ? {} : { state: stateFilter }), ...(q === '' ? {} : { q }) } }),
     load(client, API_ROUTES.receivablesAgeing, { query: project === null ? {} : { projectId: project.id } }),
     load(client, API_ROUTES.listProjects, { query: { limit: '200' } }),
     load(client, API_ROUTES.preferences, {}),
@@ -122,6 +134,7 @@ export async function ClientBillingList({ params: raw, project }: { params: Reco
 
   const chips = applied(hrefFor, [
     ...(project === null ? [{ key: 'project', label: 'Project', value: projectFilter, show: (v: string) => codeOf.get(v) ?? v }] : []),
+    { key: 'docType', label: 'Type', value: docTypeFilter, show: (v) => DOC_TYPE_LABEL[v] ?? v },
     { key: 'state', label: 'State', value: stateFilter, show: (v) => (v === 'issued' ? 'Issued' : 'Cancelled') },
     { key: 'q', label: 'Search', value: q },
   ]);
@@ -192,6 +205,7 @@ export async function ClientBillingList({ params: raw, project }: { params: Reco
     cells: [
       <DayDate key="d" iso={i.invoiceDate} />,
       <span key="n">{i.number}</span>,
+      <Pill key="dt" tone={i.docType === 'quote' ? 'idle' : i.docType === 'proforma' ? 'active' : 'ok'}>{DOC_TYPE_LABEL[i.docType] ?? 'Tax Invoice'}</Pill>,
       <span key="c">{i.clientName}</span>,
       ...(project === null ? [<span key="p" className="nowrap">{i.projectCode}</span>] : []),
       <span key="s">{status(i, today)}</span>,
@@ -300,12 +314,30 @@ export async function ClientBillingList({ params: raw, project }: { params: Reco
       {pdfSaid === undefined ? null : <Notice tone="warn" title={pdfSaid}>Nothing else has changed.</Notice>}
 
       {params['new'] === '1' && mayBill ? (
-        <Section bare title="Raise an invoice">
+        <Section bare title="Create Quote, Proforma or Tax Invoice">
           <div className="card-b" id="raise">
-            {projectOptions.length === 0 ? <p className="muted">No project to invoice against.</p> : <RaiseInvoiceForm projects={projectOptions} inProject={project !== null} projectId={project?.id ?? projectOptions.find(([id]) => id === params['projectId'])?.[0]} {...(bills === undefined ? {} : { bills })} />}
+            {projectOptions.length === 0 ? <p className="muted">No project to bill against.</p> : <RaiseInvoiceForm projects={projectOptions} inProject={project !== null} projectId={project?.id ?? projectOptions.find(([id]) => id === params['projectId'])?.[0]} defaultDocType={docTypeFilter || 'tax_invoice'} {...(bills === undefined ? {} : { bills })} />}
           </div>
         </Section>
       ) : null}
+
+      <div className="pts-pills" style={{ marginBottom: 14, width: 'fit-content' }}>
+        {[
+          { val: undefined, label: 'All Documents' },
+          { val: 'quote', label: 'Quotations' },
+          { val: 'proforma', label: 'Proforma Invoices' },
+          { val: 'tax_invoice', label: 'Tax Invoices' },
+        ].map((t) => (
+          <Link
+            key={t.label}
+            href={hrefFor({ docType: t.val, invoice: undefined })}
+            className="pts-pill-link"
+            aria-current={(docTypeFilter || undefined) === t.val ? 'page' : undefined}
+          >
+            {t.label}
+          </Link>
+        ))}
+      </div>
 
       <div className="two owe-row">
         {a === null ? (
@@ -375,13 +407,14 @@ function InvoicePane({
   projectTab: string | null;
 }): ReactNode {
   const withinState = invoice.supplyType === 'intra_state';
+  const docLabel = DOC_TYPE_LABEL[invoice.docType] ?? 'Tax Invoice';
   return (
     <>
     {/* the shell's Recent lists the invoice opened (CF-RG-10), back to this pane on its project's billing */}
-    <NoteOpened kind="invoice" id={invoice.id} title={`Tax invoice ${invoice.number}`} subtitle={invoice.clientName} href={`/projects/${invoice.projectId}/client-billing?invoice=${invoice.id}`} projectId={invoice.projectId} />
+    <NoteOpened kind="invoice" id={invoice.id} title={`${docLabel} ${invoice.number}`} subtitle={invoice.clientName} href={`/projects/${invoice.projectId}/client-billing?invoice=${invoice.id}`} projectId={invoice.projectId} />
     <RecordPane
-      title={`Tax invoice ${invoice.number}`}
-      status={invoice.state === 'cancelled' ? <Pill tone="idle">Cancelled</Pill> : invoice.provisional ? <Pill tone="warn">Draft</Pill> : undefined}
+      title={`${docLabel} ${invoice.number}`}
+      status={invoice.state === 'cancelled' ? <Pill tone="idle">Cancelled</Pill> : invoice.provisional ? <Pill tone="warn">Draft</Pill> : invoice.sendCount > 0 ? <Pill tone="ok">Sent ({invoice.sendCount})</Pill> : undefined}
       sub={
         <>
           {invoice.clientName} · <Link href={`/projects/${invoice.projectId}`}>{invoice.projectCode}</Link>
@@ -475,12 +508,60 @@ function InvoicePane({
         <dd>
           <Money wire={invoice.balance} /> · expected {invoice.expectedOn}
         </dd>
+        {invoice.validUntil ? (
+          <>
+            <dt>Valid until</dt>
+            <dd><DayDate iso={invoice.validUntil} /></dd>
+          </>
+        ) : null}
+        {invoice.paymentTerms ? (
+          <>
+            <dt>Payment terms</dt>
+            <dd>{invoice.paymentTerms}</dd>
+          </>
+        ) : null}
+        <dt>Client delivery</dt>
+        <dd>
+          {invoice.sentAt ? (
+            <>Sent to <strong>{invoice.sentToEmail}</strong> ({invoice.sendCount}x, last {invoice.sentAt.slice(0, 10)})</>
+          ) : (
+            <span className="muted">Not sent to client yet</span>
+          )}
+        </dd>
       </dl>
-      {/* each form only while the server would take it (CF-MNY-14): a receipt while something is still due, a
-          cancellation while nothing has settled it (after that it needs a credit note) */}
+      {invoice.lineItems && invoice.lineItems.length > 0 ? (
+        <div className="erp-table-wrap" style={{ marginBottom: 12 }}>
+          <table className="erp-table">
+            <thead>
+              <tr><th>Item</th><th>Qty</th><th>Rate</th><th>Amount</th></tr>
+            </thead>
+            <tbody>
+              {invoice.lineItems.map((li, idx) => (
+                <tr key={idx}>
+                  <td>{li.description}</td>
+                  <td>{li.qty} {li.unit}</td>
+                  <td><Money wire={li.ratePaise} /></td>
+                  <td><Money wire={li.amountPaise} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
       {invoice.state === 'issued' && mayBill ? (
         <>
-          <ReceiptSection invoiceId={invoice.id} due={invoice.balance !== '0'} />
+          <SendClientDocForm invoiceId={invoice.id} defaultEmail={invoice.sentToEmail || invoice.clientEmail} docLabel={docLabel} />
+          {invoice.docType === 'quote' ? (
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+              <ConvertClientDocForm invoiceId={invoice.id} targetType="proforma" inProject={projectTab !== null} label="Convert to Proforma Invoice" />
+              <ConvertClientDocForm invoiceId={invoice.id} targetType="tax_invoice" inProject={projectTab !== null} label="Convert to Tax Invoice" />
+            </div>
+          ) : invoice.docType === 'proforma' ? (
+            <div style={{ marginTop: 8 }}>
+              <ConvertClientDocForm invoiceId={invoice.id} targetType="tax_invoice" inProject={projectTab !== null} label="Convert to Tax Invoice" />
+            </div>
+          ) : null}
+          {invoice.docType === 'tax_invoice' ? <ReceiptSection invoiceId={invoice.id} due={invoice.balance !== '0'} /> : null}
           {invoice.received === '0' && invoice.tdsDeducted === '0' ? <CancelInvoiceForm invoiceId={invoice.id} /> : null}
         </>
       ) : null}

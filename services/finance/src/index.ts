@@ -192,13 +192,17 @@ export { TaxInvoiceRefused, invoiceTax, stateOfGstin, supplyTypeFor } from './do
 
 export {
   ClientInvoiceNotFound,
+  allocateCommercialDocNumber,
   cancelClientInvoice,
   getClientInvoice,
   listClientInvoices,
   prepareClientInvoice,
   receivablesSummary,
+  recordClientDocumentSend,
   recordClientInvoice,
   recordClientReceipt,
+  type ClientDocLineItem,
+  type ClientDocType,
   type ClientInvoice,
   type ClientInvoicePage,
   type InvoicePreparation,

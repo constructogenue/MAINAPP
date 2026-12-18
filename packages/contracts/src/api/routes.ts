@@ -2032,6 +2032,34 @@ export const API_ROUTES = {
     summary: 'Cancel an invoice, keeping its number. Refused once anything is received against it. Needs "approve_payment".',
   }),
 
+  sendClientInvoice: defineRoute({
+    method: 'POST',
+    path: '/api/v1/money/client-invoices/:invoiceId/send',
+    request: z.object({
+      recipientEmail: z.email(),
+      subject: z.string().max(200).optional(),
+      message: z.string().max(2000).optional(),
+    }),
+    response: z.object({
+      invoice: clientInvoice,
+      dispatched: z.boolean(),
+      channel: z.enum(['smtp', 'brevo', 'recorded']),
+    }),
+    summary: 'Send a quote, proforma invoice, or tax invoice to the client by email and record send history.',
+  }),
+
+  convertClientInvoice: defineRoute({
+    method: 'POST',
+    path: '/api/v1/money/client-invoices/:invoiceId/convert',
+    request: z.object({
+      targetType: z.enum(['proforma', 'tax_invoice']),
+      invoiceDate: z.iso.date().optional(),
+      expectedOn: z.iso.date().optional(),
+    }),
+    response: clientInvoice,
+    summary: 'Convert a quote to a proforma/tax invoice, or a proforma invoice to a tax invoice.',
+  }),
+
   tdsChallan: defineRoute({
     method: 'GET',
     path: '/api/v1/money/tds/challan',
