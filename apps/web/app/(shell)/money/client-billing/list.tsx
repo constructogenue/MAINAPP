@@ -108,9 +108,8 @@ export async function ClientBillingList({ params: raw, project, base }: { params
   if (list.kind === 'unreachable') return <UnreachableState />;
 
   const mayShare = me.kind === 'ok' && me.data.actions.includes('manage_settings');
-  // raising, receipting and cancelling an invoice answer to `approve_payment` on the server (`route-grants.ts`): the
-  // controls are drawn only for who holds it, not offered to a role every press of which is refused (CF-RG-50)
-  const mayBill = me.kind === 'ok' && me.data.actions.includes('approve_payment');
+  // raising, sending, converting, receipting and cancelling client billing documents answer to `client_billing` on the server (`route-grants.ts`)
+  const mayBill = me.kind === 'ok' && me.data.modules.includes('client_billing');
   // the view's own columns when it chose some (CF-CRM-10), else the person's
   const chosen = view?.columns ?? (prefs.kind === 'ok' ? (prefs.data.columns[LIST] ?? null) : null);
   const columns = COLUMNS.filter((c) => c.p === 1 || chosen === null || chosen.includes(c.key));
