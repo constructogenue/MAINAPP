@@ -71,10 +71,10 @@ function status(i: ClientInvoice, today: string): ReactNode {
   return i.sendCount > 0 ? <Pill tone="active">Sent · Due</Pill> : <Pill tone="idle">Due</Pill>;
 }
 
-export async function ClientBillingList({ params: raw, project }: { params: Record<string, string | undefined>; project: Project | null }): Promise<ReactNode> {
+export async function ClientBillingList({ params: raw, project, base }: { params: Record<string, string | undefined>; project: Project | null; base?: string }): Promise<ReactNode> {
   const client = await apiAsCaller();
   const LIST = project === null ? 'client-billing' : 'project-client-billing';
-  const BASE = project === null ? '/money/client-billing' : `/projects/${project.id}/client-billing`;
+  const BASE = base ?? (project === null ? '/money/client-billing' : `/projects/${project.id}/client-billing`);
   const KEYS = project === null ? FIRM_KEYS : PROJECT_KEYS;
   const COLUMNS = project === null ? FIRM_COLUMNS : FIRM_COLUMNS.filter((c) => c.key !== 'project');
 

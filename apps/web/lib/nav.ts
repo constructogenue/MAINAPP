@@ -95,10 +95,10 @@ export const NAV_FIRM: readonly NavNode[] = [
   section('sales', 'Sales', 'sales', [
     link('/crm/board', 'Pipeline'),
     link('/crm', 'Leads'),
-    link('/money/client-billing?docType=quote', 'Quotations'),
-    link('/money/client-billing?docType=proforma', 'Proforma Invoices'),
-    link('/money/client-billing?docType=tax_invoice', 'Sales Invoices'),
-    link('/money/client-billing?tab=inflows', 'Client Inflows'),
+    link('/sales/quotations', 'Quotations'),
+    link('/sales/proforma-invoices', 'Proforma Invoices'),
+    link('/sales/invoices', 'Sales Invoices'),
+    link('/sales/inflows', 'Client Inflows'),
     // the rate library (/estimation) is not drawn under Sales: it stays reachable by its address (CF-TST-01, N-15)
   ]),
   section('projects', 'Projects', 'projects', [link('/projects', 'All projects'), link('/command-centre', 'Command Centre'), link('/boq', 'BOQ'), link('/clients', 'Clients'), link('/documents', 'Documents')]),
