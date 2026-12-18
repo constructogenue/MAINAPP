@@ -18,7 +18,7 @@ import {
   type SiteTodayResponse,
   type UnsignedVariationsResponse,
 } from '@cog/contracts';
-import { formatCompactRupees, formatIndianRupees } from '@cog/money';
+import { ZERO, add, compare, formatBasisPoints, formatCompactRupees, formatIndianRupees, fromWire, shareBasisPoints } from '@cog/money';
 import {
   AbsentPanel,
   Card,
@@ -203,11 +203,12 @@ export default async function ProjectOverview({
           const r = rollup.data.items[0];
           const pct = r.orderedPct ?? 0;
           const collectionPct = r.collectionPct ?? 0;
-          const inflowBig = BigInt(r.inflow || '0');
-          const outflowBig = BigInt(r.outflow || '0');
-          const totalFlow = inflowBig + outflowBig;
-          const outflowShare = totalFlow > 0n ? Number((outflowBig * 100n) / totalFlow) : 0;
-          const inflowShare = totalFlow > 0n ? 100 - outflowShare : 100;
+          const inflowPaise = fromWire(r.inflow || '0');
+          const outflowPaise = fromWire(r.outflow || '0');
+          const totalFlow = add(inflowPaise, outflowPaise);
+          const outflowBp = compare(totalFlow, ZERO) > 0 ? shareBasisPoints(outflowPaise, totalFlow) : 0;
+          const outflowShare = formatBasisPoints(outflowBp).replace(/\s/g, '');
+          const inflowShare = formatBasisPoints(10000 - outflowBp).replace(/\s/g, '');
           return (
             <div>
               <div className="pts-fin-grid">
@@ -232,7 +233,7 @@ export default async function ProjectOverview({
                       </div>
                     </div>
                     <div className="pts-bar-track" style={{ marginTop: '10px' }}>
-                      <div className="pts-bar-fill" style={{ width: `${Math.min(100, collectionPct)}%`, background: '#059669' }} />
+                      <div className="pts-bar-fill" style={{ width: `${collectionPct > 100 ? 100 : collectionPct}%`, background: '#059669' }} />
                     </div>
                   </div>
                 </div>
@@ -258,7 +259,7 @@ export default async function ProjectOverview({
                       </div>
                     </div>
                     <div className="pts-bar-track" style={{ marginTop: '10px' }}>
-                      <div className="pts-bar-fill" style={{ width: `${Math.min(100, pct)}%`, background: '#d97706' }} />
+                      <div className="pts-bar-fill" style={{ width: `${pct > 100 ? 100 : pct}%`, background: '#d97706' }} />
                     </div>
                   </div>
                 </div>
@@ -318,7 +319,7 @@ export default async function ProjectOverview({
                     <div className="pts-bar-track" style={{ marginTop: '10px' }}>
                       <div
                         className="pts-bar-fill"
-                        style={{ width: `${Math.min(100, pct)}%`, background: pct > 100 ? '#e11d48' : '#0284c7' }}
+                        style={{ width: `${pct > 100 ? 100 : pct}%`, background: pct > 100 ? '#e11d48' : '#0284c7' }}
                       />
                     </div>
                   </div>
@@ -335,8 +336,8 @@ export default async function ProjectOverview({
                   </div>
                 </div>
                 <div className="pts-bar-track" style={{ height: '10px', display: 'flex' }}>
-                  <div style={{ width: `${outflowShare}%`, background: '#fb7185' }} />
-                  <div style={{ width: `${inflowShare}%`, background: '#34d399' }} />
+                  <div style={{ width: outflowShare, background: '#fb7185' }} />
+                  <div style={{ width: inflowShare, background: '#34d399' }} />
                 </div>
               </div>
             </div>

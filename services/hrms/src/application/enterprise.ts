@@ -371,18 +371,20 @@ export async function getHrmsSettings(tx: TxLike) {
        FROM hrms.hrms_settings
       LIMIT 1`,
   );
-  return (
-    rows[0] ?? {
-      companyDisplayName: 'The Parallel Space Private Limited',
-      pfEmployerPct: '12.00',
-      pfEmployeePct: '12.00',
-      esicEnabled: true,
-      ptDefaultPaise: '20000',
-      workingDaysPerMonth: 26,
-      leaveAccrualDay: 1,
-      autoAbsentCutoffTime: '11:30',
-    }
+  if (rows[0]) return rows[0];
+  const tenantRows = await tx.query<{ legal_name: string }>(
+    `SELECT legal_name FROM tenancy.tenants WHERE id = tenancy.current_tenant_id() LIMIT 1`,
   );
+  return {
+    companyDisplayName: tenantRows[0]?.legal_name ?? 'Company',
+    pfEmployerPct: '12.00',
+    pfEmployeePct: '12.00',
+    esicEnabled: true,
+    ptDefaultPaise: '20000',
+    workingDaysPerMonth: 26,
+    leaveAccrualDay: 1,
+    autoAbsentCutoffTime: '11:30',
+  };
 }
 
 export async function saveHrmsSettings(

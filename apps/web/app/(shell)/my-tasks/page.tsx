@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import { formatBasisPoints } from '@cog/money';
 
 interface TaskRow {
   id: string;
@@ -132,8 +133,9 @@ export default function MyTasksPage() {
                   </tr>
                 ) : (
                   items.map((t) => {
-                    const actualPct = Math.round(t.actualProgressBp / 100);
-                    const planPct = Math.round(t.plannedProgressBp / 100);
+                    const actualLabel = formatBasisPoints(t.actualProgressBp);
+                    const planLabel = formatBasisPoints(t.plannedProgressBp);
+                    const barWidth = formatBasisPoints(t.actualProgressBp > 10000 ? 10000 : t.actualProgressBp).replace(/\s/g, '');
                     return (
                       <tr key={t.id}>
                         <td>
@@ -152,9 +154,9 @@ export default function MyTasksPage() {
                         <td>
                           <div className="erp-progress-row">
                             <div className="erp-progress-track">
-                              <div className={`erp-progress-fill ${t.delayDays > 0 ? 'is-bad' : 'is-ok'}`} style={{ width: `${Math.min(100, actualPct)}%` }} />
+                              <div className={`erp-progress-fill ${t.delayDays > 0 ? 'is-bad' : 'is-ok'}`} style={{ width: barWidth }} />
                             </div>
-                            <span className="erp-mono">{actualPct}% / {planPct}%</span>
+                            <span className="erp-mono">{actualLabel} / {planLabel}</span>
                           </div>
                         </td>
                         <td>

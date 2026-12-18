@@ -482,7 +482,7 @@ export type ClientDocType = z.infer<typeof clientDocType>;
 export const clientDocLineItem = z.object({
   description: z.string().min(1).max(300),
   hsnSac: z.string().max(20).optional(),
-  qty: z.number().positive(),
+  qty: z.coerce.number().positive(),
   unit: z.string().max(30).default('Nos'),
   ratePaise: paiseWire,
   amountPaise: paiseWire,

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { paise, shareBasisPoints } from '@cog/money';
 import type { TenantContext } from '@cog/contracts';
 import type { TxLike } from './boq-writes.js';
 import { addWorkingDays, computeCpm, workingDaysBetween, type DepType } from '../domain/cpm.js';
@@ -277,7 +278,7 @@ export async function recalculateProjectSchedule(tx: TxLike, projectId: string) 
       else if (todayIso > r.planned_start) {
         const totalD = Math.max(1, r.planned_duration_days);
         const elapsedD = workingDaysBetween(r.planned_start, todayIso) + 1;
-        plannedBp = Math.min(10000, Math.round((elapsedD / totalD) * 10000));
+        plannedBp = Math.min(10000, shareBasisPoints(paise(BigInt(elapsedD)), paise(BigInt(totalD))));
       }
       return {
         id: r.id,
@@ -296,6 +297,8 @@ export async function recalculateProjectSchedule(tx: TxLike, projectId: string) 
       type: d.dep_type,
       lagDays: d.lag_days,
     })),
+    new Set(),
+    todayIso,
   );
 
   for (const r of rows) {

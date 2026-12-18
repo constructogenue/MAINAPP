@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { formatBasisPoints, formatQuantity, parseQuantityToParts, parseWholeNumber } from '@cog/money';
 
 interface ProjectOption {
   id: string;
@@ -83,10 +84,10 @@ export default function ScheduleDprPage() {
     e.preventDefault();
     if (!projectId || !employeeId) return;
     const entries = activities
-      .filter((a) => Number(qtyMap[a.id] || '0') > 0 || (mpMap[a.id] ?? 0) > 0 || (workMap[a.id] || '').trim())
+      .filter((a) => (qtyMap[a.id] ?? '').trim() !== '' || (mpMap[a.id] ?? 0) > 0 || (workMap[a.id] || '').trim())
       .map((a) => ({
         activityId: a.id,
-        actualDailyMicros: String(Math.round(Number(qtyMap[a.id] || '0') * 1_000_000)),
+        actualDailyMicros: (qtyMap[a.id] ?? '').trim() !== '' ? parseQuantityToParts(qtyMap[a.id]!, 'Today Qty') : '0',
         manpowerCount: mpMap[a.id] ?? 0,
         workPerformed: workMap[a.id] ?? '',
       }));
@@ -196,8 +197,8 @@ export default function ScheduleDprPage() {
                         <div className="erp-sub">{a.departmentName}</div>
                       </td>
                       <td>
-                        {Math.round(a.actualProgressBp / 100)}% ({Number(a.completedQtyMicros) / 1_000_000} /{' '}
-                        {Number(a.plannedQtyMicros) / 1_000_000} {a.uom})
+                        {formatBasisPoints(a.actualProgressBp)} ({formatQuantity(a.completedQtyMicros)} /{' '}
+                        {formatQuantity(a.plannedQtyMicros)} {a.uom})
                       </td>
                       <td>
                         <input
@@ -216,7 +217,7 @@ export default function ScheduleDprPage() {
                           min="0"
                           placeholder="0"
                           value={mpMap[a.id] ?? ''}
-                          onChange={(e) => setMpMap({ ...mpMap, [a.id]: Number(e.target.value) })}
+                          onChange={(e) => setMpMap({ ...mpMap, [a.id]: e.target.value.trim() ? parseWholeNumber(e.target.value, 'Manpower') : 0 })}
                           className="erp-input erp-input-sm"
                         />
                       </td>

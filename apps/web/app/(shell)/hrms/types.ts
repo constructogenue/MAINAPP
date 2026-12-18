@@ -1,3 +1,5 @@
+import { formatIndianRupees, fromWire, parseRupeesToWire, toRupeeString } from '@cog/money';
+
 export interface Department {
   id: string;
   code: string;
@@ -472,21 +474,21 @@ export async function hrmsFetch<T = unknown>(path: string, init?: RequestInit): 
 }
 
 export function formatInrPaise(paiseStr: string | number | null | undefined): string {
-  const num = Number(paiseStr ?? 0) / 100;
-  return new Intl.NumberFormat('en-IN', {
-    style: 'currency',
-    currency: 'INR',
-    maximumFractionDigits: 0,
-  }).format(Number.isFinite(num) ? num : 0);
+  const s = typeof paiseStr === 'string' && /^\d+$/.test(paiseStr) ? paiseStr : '0';
+  return formatIndianRupees(s);
 }
 
 export function rupeesToPaise(rupees: string | number): string {
-  const n = Number(rupees || 0);
-  if (!Number.isFinite(n) || n < 0) return '0';
-  return String(Math.round(n * 100));
+  const str = String(rupees ?? '').trim();
+  if (!str) return '0';
+  try {
+    return parseRupeesToWire(str, 'Amount');
+  } catch {
+    return '0';
+  }
 }
 
 export function paiseToRupeesInput(paise: string | null | undefined): string {
-  const n = Number(paise ?? 0) / 100;
-  return Number.isFinite(n) ? String(Math.round(n)) : '0';
+  const s = typeof paise === 'string' && /^\d+$/.test(paise) ? paise : '0';
+  return toRupeeString(fromWire(s));
 }

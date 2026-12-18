@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { formatBasisPoints, paise, shareBasisPoints } from '@cog/money';
 import {
   formatInrPaise,
   hrmsFetch,
@@ -49,11 +50,15 @@ export function HrmsDashboardSection({
   onRefresh,
   onMessage,
 }: OverviewProps) {
-  const totalActive = Math.max(1, kpis?.employees.active ?? 0);
-  const pPct = Math.round(((kpis?.attendanceToday.present ?? 0) / totalActive) * 100);
-  const hPct = Math.round(((kpis?.attendanceToday.halfDay ?? 0) / totalActive) * 100);
-  const lPct = Math.round(((kpis?.attendanceToday.onLeave ?? 0) / totalActive) * 100);
-  const aPct = Math.round(((kpis?.attendanceToday.absent ?? 0) / totalActive) * 100);
+  const totalActive = kpis?.employees.active ?? 0;
+  const shareCss = (n: number) =>
+    totalActive > 0
+      ? formatBasisPoints(shareBasisPoints(paise(BigInt(n)), paise(BigInt(totalActive)))).replace(/\s/g, '')
+      : '0%';
+  const pWidth = shareCss(kpis?.attendanceToday.present ?? 0);
+  const hWidth = shareCss(kpis?.attendanceToday.halfDay ?? 0);
+  const lWidth = shareCss(kpis?.attendanceToday.onLeave ?? 0);
+  const aWidth = shareCss(kpis?.attendanceToday.absent ?? 0);
 
   async function quickMark(employeeId: string, status: 'present' | 'absent') {
     try {
@@ -148,10 +153,10 @@ export function HrmsDashboardSection({
         </div>
         <div className="erp-card-body">
           <div className="hrms-pulse-bar" aria-label="Attendance distribution">
-            <div className="hrms-pulse-seg-present" style={{ width: `${pPct}%` }} />
-            <div className="hrms-pulse-seg-half" style={{ width: `${hPct}%` }} />
-            <div className="hrms-pulse-seg-leave" style={{ width: `${lPct}%` }} />
-            <div className="hrms-pulse-seg-absent" style={{ width: `${aPct}%` }} />
+            <div className="hrms-pulse-seg-present" style={{ width: pWidth }} />
+            <div className="hrms-pulse-seg-half" style={{ width: hWidth }} />
+            <div className="hrms-pulse-seg-leave" style={{ width: lWidth }} />
+            <div className="hrms-pulse-seg-absent" style={{ width: aWidth }} />
           </div>
           <div className="hrms-pulse-legend">
             <span><i className="hrms-dot" style={{ background: '#16a34a' }} />Present: <strong>{kpis?.attendanceToday.present ?? 0}</strong></span>

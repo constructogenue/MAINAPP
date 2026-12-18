@@ -211,7 +211,7 @@ export const ROUTE_PROJECTS: Readonly<Record<string, ProjectShape>> = {
   [`GET ${V}/money/payments`]: LIST,
   [`GET ${V}/money/payments/:paymentId`]: rec('paymentId', paymentRecord),
   [`GET ${V}/money/payment-requests`]: LIST,
-  [`POST ${V}/money/payment-requests`]: firm('payment requests are firm-wide treasury records'),
+  [`POST ${V}/money/payment-requests`]: BODY,
   [`POST ${V}/money/payment-requests/:requestId/decide`]: firm('payment requests are firm-wide treasury records'),
   [`POST ${V}/money/payment-requests/:requestId/remit`]: firm('payment requests are firm-wide treasury records'),
   [`POST ${V}/money/payment-requests/:requestId/post`]: firm('payment requests are firm-wide treasury records'),
@@ -463,6 +463,7 @@ export const ROUTE_PROJECTS: Readonly<Record<string, ProjectShape>> = {
   [`PATCH ${V}/workflow/tasks/:taskId`]: rec('taskId', workflowRecord('task'), 'anyone'),
 
   // ── hrms ──
+  [`GET ${V}/hrms/bootstrap`]: firm('HRMS workspace bootstrap'),
   [`GET ${V}/hrms/dashboard-kpis`]: firm('HRMS dashboard KPIs'),
   [`GET ${V}/hrms/absent-report`]: firm('HRMS absent report'),
   [`GET ${V}/hrms/org-chart`]: firm('HRMS org chart'),

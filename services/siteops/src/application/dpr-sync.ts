@@ -308,16 +308,27 @@ export async function upsertDprSubmission(
     let prevCum = 0n;
     if (e.activityId) {
       touchedActivities.add(e.activityId);
-      const act = await tx.query<{ planned_qty_micros: string; completed_qty_micros: string }>(
-        `SELECT planned_qty_micros::text, completed_qty_micros::text
-           FROM projects.schedule_activities
-          WHERE id = $1 AND project_id = $2`,
-        [e.activityId, input.projectId],
+      const act = await tx.query<{ planned_qty_micros: string; completed_qty_micros: string; other_prov_micros: string }>(
+        `SELECT a.planned_qty_micros::text,
+                a.completed_qty_micros::text,
+                COALESCE((
+                  SELECT SUM(de.actual_daily_micros)
+                    FROM siteops.dpr_entries de
+                    JOIN siteops.dpr_submissions ds ON ds.tenant_id = de.tenant_id AND ds.id = de.submission_id
+                   WHERE de.activity_id = a.id
+                     AND ds.status = 'submitted'
+                     AND ds.id <> $3::uuid
+                ), 0)::text AS other_prov_micros
+           FROM projects.schedule_activities a
+          WHERE a.id = $1 AND a.project_id = $2
+          FOR UPDATE OF a`,
+        [e.activityId, input.projectId, submissionId],
       );
       if (act.length > 0) {
         const planned = BigInt(act[0]!.planned_qty_micros);
         prevCum = BigInt(act[0]!.completed_qty_micros);
-        if (planned > 0n && !input.allowScopeOverrun && prevCum + actualMicros > planned) {
+        const otherProv = BigInt(act[0]!.other_prov_micros);
+        if (planned > 0n && !input.allowScopeOverrun && prevCum + otherProv + actualMicros > planned) {
           throw new Error(`SCOPE_EXCEEDED: Activity ${e.activityId} cumulative quantity exceeds approved scope.`);
         }
       }
@@ -389,7 +400,7 @@ export async function reviewDprSubmission(
   onScheduleSync?: ScheduleSyncHook,
 ) {
   const rows = await tx.query<{ id: string; project_id: string; status: string }>(
-    `SELECT id, project_id, status FROM siteops.dpr_submissions WHERE id = $1`,
+    `SELECT id, project_id, status FROM siteops.dpr_submissions WHERE id = $1 FOR UPDATE`,
     [submissionId],
   );
   if (rows.length === 0) return null;
@@ -441,16 +452,21 @@ export async function reviewDprSubmission(
       [actId],
     );
     const actRows = await tx.query<{ planned_qty_micros: string }>(
-      `SELECT planned_qty_micros::text FROM projects.schedule_activities WHERE id = $1`,
+      `SELECT planned_qty_micros::text FROM projects.schedule_activities WHERE id = $1 FOR UPDATE`,
       [actId],
     );
     const approvedQty = BigInt(agg[0]?.approved_qty ?? '0');
     const provQty = BigInt(agg[0]?.prov_qty ?? '0');
     const plannedQty = BigInt(actRows[0]?.planned_qty_micros ?? '0');
 
+    if (action === 'approve' && plannedQty > 0n && approvedQty > plannedQty) {
+      throw new Error(`SCOPE_EXCEEDED: Activity ${actId} approved quantity (${approvedQty}) exceeds planned scope (${plannedQty}).`);
+    }
+
     let progressBp = 0;
     if (plannedQty > 0n) {
-      progressBp = Math.min(10000, Math.round((Number(approvedQty) / Number(plannedQty)) * 10000));
+      const scaled = (approvedQty * 10000n + plannedQty / 2n) / plannedQty;
+      progressBp = Number(scaled > 10000n ? 10000n : scaled);
     } else if (approvedQty > 0n) {
       progressBp = 10000;
     }

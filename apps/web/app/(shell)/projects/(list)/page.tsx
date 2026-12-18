@@ -526,7 +526,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
                             <strong style={{ color: barColor }}>{pct}%</strong>
                           </div>
                           <div className="pts-bar-track">
-                            <div className="pts-bar-fill" style={{ width: `${Math.min(100, pct)}%`, background: barColor }} />
+                            <div className="pts-bar-fill" style={{ width: `${pct > 100 ? 100 : pct}%`, background: barColor }} />
                           </div>
                         </div>
                       ) : null}

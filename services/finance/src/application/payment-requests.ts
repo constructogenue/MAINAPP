@@ -80,6 +80,7 @@ type RequestRow = {
   paid_on: string | null;
   posted: boolean;
   remarks: string;
+  requested_by: string | null;
   created_at: string;
 };
 
@@ -88,7 +89,7 @@ const COLUMNS = `reviewed_amount::text AS reviewed_amount, decisions, id, reques
                  payment_mode, requested_amount::text AS requested_amount,
                  tds_amount::text AS tds_amount, net_amount::text AS net_amount,
                  stage, utr_reference, paid_on::text AS paid_on, posted, remarks,
-                 created_at::text AS created_at`;
+                 requested_by, created_at::text AS created_at`;
 
 function toRecord(r: RequestRow): PaymentRequestRecord {
   return {
@@ -271,6 +272,9 @@ export async function decidePaymentRequest(
   if (!senior && !approverRoles.includes(role)) return null;
 
   const reject = input.decision === 'reject';
+  if (!reject && existing.requested_by === ctx.principal.id && !approverRoles.includes('super_admin')) {
+    return null;
+  }
   const reason = input.reason?.trim() ?? '';
   if (reject && !reason) return null;
   const amount = reject ? existing.reviewed_amount ?? existing.requested_amount : input.approvedAmount;

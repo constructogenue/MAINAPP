@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from 'react';
 import { Choice, Field, Form, MoneyField, Notes, Notice, type ActionState } from '@cog/design-system';
 import type { ClientDocType } from '@cog/contracts';
+import { ZERO, add, compare, formatIndianRupees, fromWire, mulRatio, parseQuantityToParts, parseRupeesToWire, ratio, roundToPaise, toRupeeString, toWire } from '@cog/money';
 import { cancelInvoice, convertClientDoc, raiseInvoice, recordReceipt, sendClientDoc } from './actions';
 
 interface LineDraft {
@@ -35,29 +36,32 @@ export function RaiseInvoiceForm({
   const [docType, setDocType] = useState<ClientDocType>(defaultDocType);
   const [lines, setLines] = useState<LineDraft[]>([]);
 
-  const computedLineTotal = lines.reduce((sum, l) => {
-    const q = Number(l.qty || 0);
-    const r = Number(l.rateRupees || 0);
-    return sum + (Number.isFinite(q * r) ? q * r : 0);
-  }, 0);
-
-  const serializedLines = JSON.stringify(
-    lines
-      .filter((l) => l.description.trim() !== '' && Number(l.qty) > 0 && Number(l.rateRupees) >= 0)
-      .map((l) => {
-        const qty = Number(l.qty);
-        const ratePaise = String(Math.round(Number(l.rateRupees) * 100));
-        const amountPaise = String(Math.round(qty * Number(l.rateRupees) * 100));
-        return {
+  let computedLineTotal = ZERO;
+  const serializedItems: Array<{ description: string; hsnSac?: string; qty: string | number; unit: string; ratePaise: string; amountPaise: string }> = [];
+  const lineAmountDisplays: string[] = [];
+  for (const l of lines) {
+    try {
+      const ratePaise = fromWire(parseRupeesToWire(l.rateRupees || '0', 'Rate'));
+      const parts = parseQuantityToParts(l.qty || '0', 'Qty');
+      const qtyMicros = BigInt(parts.quantityWhole) * 1_000_000n + BigInt(parts.quantityMillionths);
+      const amtPaise = mulRatio(ratePaise, ratio(qtyMicros, 1_000_000n), roundToPaise);
+      computedLineTotal = add(computedLineTotal, amtPaise);
+      lineAmountDisplays.push(formatIndianRupees(toWire(amtPaise)));
+      if (l.description.trim() !== '' && qtyMicros > 0n) {
+        serializedItems.push({
           description: l.description.trim(),
           ...(l.hsnSac.trim() ? { hsnSac: l.hsnSac.trim() } : {}),
-          qty,
+          qty: l.qty.trim() || '1',
           unit: l.unit.trim() || 'Nos',
-          ratePaise,
-          amountPaise,
-        };
-      }),
-  );
+          ratePaise: toWire(ratePaise),
+          amountPaise: toWire(amtPaise),
+        });
+      }
+    } catch {
+      lineAmountDisplays.push(formatIndianRupees(toWire(ZERO)));
+    }
+  }
+  const serializedLines = JSON.stringify(serializedItems);
 
   const submitLabel =
     docType === 'quote' ? 'Create quotation' : docType === 'proforma' ? 'Issue proforma invoice' : 'Raise tax invoice';
@@ -111,7 +115,6 @@ export function RaiseInvoiceForm({
               </thead>
               <tbody>
                 {lines.map((l, idx) => {
-                  const amt = (Number(l.qty || 0) * Number(l.rateRupees || 0)) || 0;
                   return (
                     <tr key={idx}>
                       <td>
@@ -179,7 +182,7 @@ export function RaiseInvoiceForm({
                           }}
                         />
                       </td>
-                      <td className="erp-mono">₹{amt.toLocaleString('en-IN')}</td>
+                      <td className="erp-mono">{lineAmountDisplays[idx] ?? formatIndianRupees(toWire(ZERO))}</td>
                       <td>
                         <button
                           type="button"
@@ -200,11 +203,11 @@ export function RaiseInvoiceForm({
 
       <div className="row">
         <MoneyField
-          key={`taxable-${lines.length > 0 && computedLineTotal > 0 ? computedLineTotal : 'manual'}`}
+          key={`taxable-${lines.length > 0 && compare(computedLineTotal, ZERO) > 0 ? toWire(computedLineTotal) : 'manual'}`}
           name="taxableAmount"
           label="Taxable value"
           required
-          {...(lines.length > 0 && computedLineTotal > 0 ? { defaultValue: String(Math.round(computedLineTotal * 100) / 100) } : {})}
+          {...(lines.length > 0 && compare(computedLineTotal, ZERO) > 0 ? { defaultValue: toRupeeString(computedLineTotal) } : {})}
           hint="Before GST (auto-filled from line items if added)."
         />
         <Field

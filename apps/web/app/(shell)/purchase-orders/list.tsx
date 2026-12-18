@@ -596,9 +596,11 @@ export async function OrdersList({
           label="PO Value (Page)"
           value={
             <Money
-              wire={orders.data.items
-                .reduce((acc, o) => acc + BigInt(o.gross), 0n)
-                .toString()}
+              wire={(() => {
+                let total = 0n;
+                for (const o of orders.data.items) total += BigInt(o.gross);
+                return total.toString();
+              })()}
             />
           }
           note="Gross incl. GST"

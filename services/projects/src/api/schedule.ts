@@ -202,6 +202,35 @@ export function scheduleRoutes(): Hono {
     }
     const tx = txOf(c);
     const ctx = tenantOf(c);
+    const acts = await tx.query<{ id: string }>(
+      `SELECT id FROM projects.schedule_activities WHERE project_id = $1 AND id IN ($2, $3)`,
+      [projectId, parsed.predecessorId, parsed.successorId],
+    );
+    if (acts.length !== 2) {
+      return c.json({ error: 'ACTIVITY_NOT_IN_PROJECT' }, 400);
+    }
+    // Reject circular dependencies: if predecessor is reachable from successor, adding predecessor -> successor creates a cycle
+    const existingDeps = await tx.query<{ predecessor_id: string; successor_id: string }>(
+      `SELECT predecessor_id, successor_id FROM projects.activity_dependencies WHERE project_id = $1`,
+      [projectId],
+    );
+    const adj = new Map<string, string[]>();
+    for (const d of existingDeps) {
+      const list = adj.get(d.predecessor_id) ?? [];
+      list.push(d.successor_id);
+      adj.set(d.predecessor_id, list);
+    }
+    const queue: string[] = [parsed.successorId];
+    const visited = new Set<string>();
+    while (queue.length > 0) {
+      const cur = queue.shift()!;
+      if (cur === parsed.predecessorId) {
+        return c.json({ error: 'CIRCULAR_DEPENDENCY' }, 400);
+      }
+      if (visited.has(cur)) continue;
+      visited.add(cur);
+      for (const nxt of adj.get(cur) ?? []) queue.push(nxt);
+    }
     const id = randomUUID();
     await tx.query(
       `INSERT INTO projects.activity_dependencies (tenant_id, id, project_id, predecessor_id, successor_id, dep_type, lag_days)

@@ -2,7 +2,23 @@
 
 import type { ReactNode } from 'react';
 import { useActionState, useEffect, useRef, useState } from 'react';
-import { formatIndianRupees, formatQuantity, formatRupeesOrEmpty, parsePercentToBasisPoints, parseQuantityToParts, parseRupeesToWire } from '@cog/money';
+import {
+  ZERO,
+  add,
+  bp,
+  formatIndianRupees,
+  formatQuantity,
+  formatRupeesOrEmpty,
+  fromWire,
+  mulRate,
+  mulRatio,
+  parsePercentToBasisPoints,
+  parseQuantityToParts,
+  parseRupeesToWire,
+  ratio,
+  roundToPaise,
+  toWire,
+} from '@cog/money';
 import { Choice, Drawer, Field, Form, IdempotencyKeyField, RefusalLink, submitKeeping, useResetAfterSaving, type ActionState } from '@cog/design-system';
 import { PRICED_IDLE } from '@cog/design-system';
 import { createOrder, editOrderLines, priceOrder, renameOrder } from './actions';
@@ -140,29 +156,28 @@ export function NewOrderForm({
 
   // Zoho-style live preview using BigInt integer paise & micros (no float arithmetic on money)
   const liveTotals = (() => {
-    let taxablePaise = 0n;
-    let gstPaise = 0n;
+    let taxablePaise = ZERO;
+    let gstPaise = ZERO;
     const rowAmounts: string[] = [];
     for (const l of lines) {
       try {
-        const ratePaise = BigInt(parseRupeesToWire(l.unitRate || '0', 'Rate'));
+        const ratePaise = fromWire(parseRupeesToWire(l.unitRate || '0', 'Rate'));
         const { quantityWhole, quantityMillionths } = parseQuantityToParts(l.quantity || '0', 'Qty');
         const qtyMicros = BigInt(quantityWhole) * 1_000_000n + BigInt(quantityMillionths);
-        const lineTaxable = (qtyMicros * ratePaise + 500_000n) / 1_000_000n;
-        const gstBp = BigInt(parsePercentToBasisPoints(l.gstPct || '0', 'GST'));
-        const lineGst = (lineTaxable * gstBp + 5_000n) / 10_000n;
-        taxablePaise += lineTaxable;
-        gstPaise += lineGst;
-        rowAmounts.push(formatIndianRupees(lineTaxable.toString()));
+        const lineTaxable = mulRatio(ratePaise, ratio(qtyMicros, 1_000_000n), roundToPaise);
+        const lineGst = mulRate(lineTaxable, bp(parsePercentToBasisPoints(l.gstPct || '0', 'GST')), roundToPaise);
+        taxablePaise = add(taxablePaise, lineTaxable);
+        gstPaise = add(gstPaise, lineGst);
+        rowAmounts.push(formatIndianRupees(toWire(lineTaxable)));
       } catch {
-        rowAmounts.push('₹0.00');
+        rowAmounts.push(formatIndianRupees(toWire(ZERO)));
       }
     }
     return {
       rowAmounts,
-      taxable: taxablePaise.toString(),
-      gst: gstPaise.toString(),
-      gross: (taxablePaise + gstPaise).toString(),
+      taxable: toWire(taxablePaise),
+      gst: toWire(gstPaise),
+      gross: toWire(add(taxablePaise, gstPaise)),
     };
   })();
 
@@ -349,7 +364,7 @@ export function NewOrderForm({
                   />
                 </td>
                 <td data-label="Amount" className="num nowrap">
-                  {liveTotals.rowAmounts[index] ?? '₹0.00'}
+                  {liveTotals.rowAmounts[index] ?? formatIndianRupees(toWire(ZERO))}
                 </td>
                 <td data-label="Trade">
                   <input

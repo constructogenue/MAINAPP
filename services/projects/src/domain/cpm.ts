@@ -3,6 +3,8 @@
    Supports FS, SS, FF, SF dependencies with Lead/Lag, Weighted Progress & SPI
    ========================================================================== */
 
+import { mulRatio, paise, ratio, roundToPaise, shareBasisPoints, toRupeeString } from '@cog/money';
+
 export type DepType = 'FS' | 'SS' | 'FF' | 'SF';
 
 export interface CpmActivityInput {
@@ -80,6 +82,7 @@ export function computeCpm(
   activities: readonly CpmActivityInput[],
   dependencies: readonly CpmDependencyInput[],
   holidays: ReadonlySet<string> = new Set(),
+  todayIso?: string,
 ): {
   readonly items: Map<string, CpmActivityOutput>;
   readonly projectDurationDays: number;
@@ -123,6 +126,8 @@ export function computeCpm(
   const es = new Map<string, number>();
   const ef = new Map<string, number>();
 
+  const todayOffset = todayIso ? workingDaysBetween(projectOriginIso, todayIso, holidays) : 0;
+
   for (const id of order) {
     const act = byId.get(id)!;
     const dur = Math.max(1, act.durationDays);
@@ -137,8 +142,16 @@ export function computeCpm(
       else if (dep.type === 'FF') earlyStart = Math.max(earlyStart, pEf + dep.lagDays - dur);
       else if (dep.type === 'SF') earlyStart = Math.max(earlyStart, pEs + dep.lagDays - dur);
     }
+    let earlyFinish = earlyStart + dur;
+    if (todayIso && act.status !== 'completed' && act.actualProgressBp < 10000) {
+      const remainingBp = Math.max(0, 10000 - act.actualProgressBp);
+      const remainingDur = Math.max(1, Math.ceil((dur * remainingBp) / 10000));
+      if (todayOffset + remainingDur > earlyFinish) {
+        earlyFinish = todayOffset + remainingDur;
+      }
+    }
     es.set(id, earlyStart);
-    ef.set(id, earlyStart + dur);
+    ef.set(id, earlyFinish);
   }
 
   let projectDurationDays = 1;
@@ -193,9 +206,12 @@ export function computeCpm(
     weightedActual += a.actualProgressBp * w;
   }
 
-  const weightedPlannedPct = totalWeight > 0 ? Math.round(weightedPlanned / totalWeight) / 100 : 0;
-  const weightedActualPct = totalWeight > 0 ? Math.round(weightedActual / totalWeight) / 100 : 0;
-  const spi = weightedPlannedPct > 0 ? Math.round((weightedActualPct / weightedPlannedPct) * 100) / 100 : null;
+  const denom10k = mulRatio(paise(BigInt(totalWeight)), ratio(10000n, 1n), roundToPaise);
+  const planBp = totalWeight > 0 ? shareBasisPoints(paise(BigInt(Math.round(weightedPlanned))), denom10k) : 0;
+  const actBp = totalWeight > 0 ? shareBasisPoints(paise(BigInt(Math.round(weightedActual))), denom10k) : 0;
+  const weightedPlannedPct = Number(toRupeeString(paise(BigInt(planBp))));
+  const weightedActualPct = Number(toRupeeString(paise(BigInt(actBp))));
+  const spi = planBp > 0 ? Number(toRupeeString(roundToPaise(BigInt(shareBasisPoints(paise(BigInt(actBp)), paise(BigInt(planBp)))), 100n))) : null;
 
   return { items, projectDurationDays, weightedPlannedPct, weightedActualPct, spi };
 }

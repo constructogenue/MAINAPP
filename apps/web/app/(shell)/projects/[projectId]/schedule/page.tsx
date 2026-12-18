@@ -1,6 +1,7 @@
 'use client';
 
 import { use, useCallback, useEffect, useState } from 'react';
+import { formatBasisPoints } from '@cog/money';
 
 interface Activity {
   id: string;
@@ -110,10 +111,19 @@ export default function ProjectSchedulePage({ params }: { params: Promise<{ proj
         ? activities.filter((a) => a.isCritical)
         : activities;
 
-  const minTs = activities.length > 0 ? Math.min(...activities.map((a) => new Date(a.plannedStart).getTime())) : Date.now();
-  const maxTs =
-    activities.length > 0 ? Math.max(...activities.map((a) => new Date(a.forecastFinish || a.plannedFinish).getTime())) : Date.now() + 86400000;
-  const spanMs = Math.max(86400000, maxTs - minTs);
+  let minTs = Date.now();
+  let maxTs = minTs + 86400000;
+  if (activities.length > 0) {
+    minTs = new Date(activities[0]!.plannedStart).getTime();
+    maxTs = new Date(activities[0]!.forecastFinish || activities[0]!.plannedFinish).getTime();
+    for (const a of activities) {
+      const s = new Date(a.plannedStart).getTime();
+      const f = new Date(a.forecastFinish || a.plannedFinish).getTime();
+      if (s < minTs) minTs = s;
+      if (f > maxTs) maxTs = f;
+    }
+  }
+  const spanMs = maxTs - minTs > 86400000 ? maxTs - minTs : 86400000;
 
   return (
     <div className="erp-page">
@@ -183,7 +193,7 @@ export default function ProjectSchedulePage({ params }: { params: Promise<{ proj
                   <div key={a.id} className="erp-kanban-card">
                     <strong>[{a.activityCode}] {a.name}</strong>
                     <div className="erp-sub">
-                      {a.primaryEmployeeName || 'Unassigned'} · {Math.round(a.actualProgressBp / 100)}%
+                      {a.primaryEmployeeName || 'Unassigned'} · {formatBasisPoints(a.actualProgressBp)}
                     </div>
                   </div>
                 ))}
@@ -197,8 +207,11 @@ export default function ProjectSchedulePage({ params }: { params: Promise<{ proj
               <div className="erp-sub">No scheduled activities yet. Click &ldquo;Apply 21-Activity Commercial Template&rdquo; above to start.</div>
             ) : (
               activities.map((a) => {
-                const leftPct = Math.max(0, ((new Date(a.plannedStart).getTime() - minTs) / spanMs) * 100);
-                const widthPct = Math.max(3, ((new Date(a.plannedFinish).getTime() - new Date(a.plannedStart).getTime() + 86400000) / spanMs) * 100);
+                const rawLeft = ((new Date(a.plannedStart).getTime() - minTs) / spanMs) * 100;
+                const leftPct = rawLeft < 0 ? 0 : rawLeft > 97 ? 97 : rawLeft;
+                const rawWidth = ((new Date(a.plannedFinish).getTime() - new Date(a.plannedStart).getTime() + 86400000) / spanMs) * 100;
+                const widthPct = rawWidth < 3 ? 3 : rawWidth > 100 - leftPct ? 100 - leftPct : rawWidth;
+                const fillCss = formatBasisPoints(a.actualProgressBp > 10000 ? 10000 : a.actualProgressBp).replace(/\s/g, '');
                 return (
                   <div key={a.id} className="erp-gantt-row">
                     <div>
@@ -207,11 +220,11 @@ export default function ProjectSchedulePage({ params }: { params: Promise<{ proj
                     </div>
                     <div className="erp-sub">{a.primaryEmployeeName || 'Unassigned'}</div>
                     <div className="erp-gantt-track">
-                      <div style={{ left: `${leftPct}%`, width: `${Math.min(100 - leftPct, widthPct)}%` }} className={`erp-gantt-bar ${a.isCritical ? 'critical' : ''}`}>
-                        <div style={{ width: `${Math.round(a.actualProgressBp / 100)}%` }} className="erp-gantt-fill" />
+                      <div style={{ left: `${leftPct}%`, width: `${widthPct}%` }} className={`erp-gantt-bar ${a.isCritical ? 'critical' : ''}`}>
+                        <div style={{ width: fillCss }} className="erp-gantt-fill" />
                       </div>
                     </div>
-                    <div className="erp-mono" style={{ textAlign: 'right' }}>{Math.round(a.actualProgressBp / 100)}%</div>
+                    <div className="erp-mono" style={{ textAlign: 'right' }}>{formatBasisPoints(a.actualProgressBp)}</div>
                   </div>
                 );
               })
@@ -253,7 +266,7 @@ export default function ProjectSchedulePage({ params }: { params: Promise<{ proj
                     <td className="erp-mono">{a.plannedStart} → {a.plannedFinish}</td>
                     <td className="erp-mono">{a.forecastFinish}</td>
                     <td>{a.totalFloatDays}d</td>
-                    <td>{Math.round(a.actualProgressBp / 100)}%</td>
+                    <td>{formatBasisPoints(a.actualProgressBp)}</td>
                   </tr>
                 ))}
               </tbody>

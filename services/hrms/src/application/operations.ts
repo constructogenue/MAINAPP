@@ -319,6 +319,14 @@ export async function markAttendance(
   ctx: TenantContext,
   input: { employeeId: string; workDate: string; status: string; remarks?: string; checkInAt?: string; checkOutAt?: string; workMinutes?: number },
 ) {
+  const periodYm = input.workDate.slice(0, 7);
+  const lockRows = await tx.query<{ id: string }>(
+    `SELECT id FROM hrms.monthly_attendance_locks WHERE period_ym = $1 LIMIT 1`,
+    [periodYm],
+  );
+  if (lockRows.length > 0) {
+    throw new Error(`Attendance for ${periodYm} is locked for payroll and cannot be modified.`);
+  }
   const id = randomUUID();
   const rows = await tx.query(
     `INSERT INTO hrms.attendance_logs (tenant_id, id, employee_id, work_date, status, remarks, check_in_at, check_out_at, work_minutes)

@@ -578,17 +578,16 @@ export function moneyRoutes(options: { readonly draftStatutoryOutputs: boolean }
       return refuse(c, 'VALIDATION_FAILED', body.error.issues[0]?.message ?? 'Provide a valid client email.');
     }
     const tx = txOf(c);
-    const updated = await recordClientDocumentSend(tx, invoiceId, body.data.recipientEmail);
+    const { invoice: updated, totalInr } = await recordClientDocumentSend(tx, invoiceId, body.data.recipientEmail);
     const label =
       updated.docType === 'quote' ? 'Quotation' : updated.docType === 'proforma' ? 'Proforma Invoice' : 'Tax Invoice';
     const subject = body.data.subject?.trim() || `${label} ${updated.number} — ${updated.projectCode}`;
-    const totalInr = `₹${(Number(updated.total) / 100).toLocaleString('en-IN')}`;
     const htmlContent = `<div style="font-family:sans-serif;line-height:1.6">
       <p>Dear ${updated.clientName},</p>
       <p>${body.data.message?.trim() || `Please find details of ${label} <strong>${updated.number}</strong> for project <strong>${updated.projectCode}</strong>.`}</p>
       <p><strong>Total Amount:</strong> ${totalInr}<br/><strong>Date:</strong> ${updated.invoiceDate}<br/><strong>Payment Expected / Valid Until:</strong> ${updated.validUntil ?? updated.expectedOn}</p>
       ${updated.paymentTerms ? `<p><strong>Payment Terms:</strong> ${updated.paymentTerms}</p>` : ''}
-      <p>Regards,<br/>${updated.supplier?.name ?? 'The Parallel Space Private Limited'}</p>
+      <p>Regards,<br/>${updated.supplier?.name ?? 'Accounts Team'}</p>
     </div>`;
 
     let dispatched = false;

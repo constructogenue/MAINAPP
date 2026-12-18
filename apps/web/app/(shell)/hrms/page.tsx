@@ -146,100 +146,69 @@ export default function HrmsPage() {
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [
-        kpiRes,
-        absentRes,
-        deptRes,
-        empRes,
-        taskRes,
-        docRes,
-        letterRes,
-        shiftRes,
-        holRes,
-        ltRes,
-        lbRes,
-        leaveRes,
-        coRes,
-        attRes,
-        monRes,
-        salRes,
-        adjRes,
-        slipRes,
-        taxRes,
-        fnfRes,
-        expRes,
-        loanRes,
-        perfRes,
-        cycRes,
-        goalRes,
-        apprRes,
-        assetRes,
-        tktRes,
-        annRes,
-        setRes,
-      ] = await Promise.all([
-        hrmsFetch<DashboardKpis>(`/dashboard-kpis?date=${encodeURIComponent(absentDate)}`),
-        hrmsFetch<{ items: AbsentRow[] }>(`/absent-report?date=${encodeURIComponent(absentDate)}`),
-        hrmsFetch<{ items: Department[] }>('/departments'),
-        hrmsFetch<{ items: Employee[] }>('/employees'),
-        hrmsFetch<{ items: OnboardingTask[] }>('/onboarding-tasks'),
-        hrmsFetch<{ items: EmployeeDoc[] }>('/documents'),
-        hrmsFetch<{ items: HrLetter[] }>('/letters'),
-        hrmsFetch<{ items: ShiftItem[] }>('/shifts'),
-        hrmsFetch<{ items: HolidayItem[] }>('/holidays'),
-        hrmsFetch<{ items: LeaveType[] }>('/leave-types'),
-        hrmsFetch<{ items: LeaveBalance[] }>('/leave-balances'),
-        hrmsFetch<{ items: LeaveReq[] }>('/leaves'),
-        hrmsFetch<{ items: CompOffReq[] }>('/comp-off'),
-        hrmsFetch<{ items: AttendanceRow[] }>('/attendance'),
-        hrmsFetch<MonthlyAttendanceData>(`/attendance/monthly?periodYm=${encodeURIComponent(periodYm)}`),
-        hrmsFetch<{ items: SalaryStructure[] }>('/salary-structures'),
-        hrmsFetch<{ items: PayrollAdjustment[] }>(`/payroll-adjustments?periodYm=${encodeURIComponent(periodYm)}`),
-        hrmsFetch<{ items: PayslipRow[] }>(`/payslips?periodYm=${encodeURIComponent(periodYm)}`),
-        hrmsFetch<{ items: TaxDeclaration[] }>('/tax-declarations'),
-        hrmsFetch<{ items: FnfSettlement[] }>('/fnf-settlements'),
-        hrmsFetch<{ items: ExpenseClaim[] }>('/expenses'),
-        hrmsFetch<{ items: LoanAdvance[] }>('/loans'),
-        hrmsFetch<{ items: PerfRow[] }>('/performance'),
-        hrmsFetch<{ items: AppraisalCycle[] }>('/appraisal-cycles'),
-        hrmsFetch<{ items: AppraisalGoal[] }>('/appraisal-goals'),
-        hrmsFetch<{ items: AppraisalRow[] }>('/appraisals'),
-        hrmsFetch<{ items: AssetItem[] }>('/assets'),
-        hrmsFetch<{ items: HelpdeskTicket[] }>('/helpdesk'),
-        hrmsFetch<{ items: AnnouncementItem[] }>('/announcements'),
-        hrmsFetch<HrmsSettings>('/settings'),
-      ]);
+      const data = await hrmsFetch<{
+        kpis: DashboardKpis;
+        absentRows: AbsentRow[];
+        departments: Department[];
+        employees: Employee[];
+        onboardingTasks: OnboardingTask[];
+        documents: EmployeeDoc[];
+        letters: HrLetter[];
+        shifts: ShiftItem[];
+        holidays: HolidayItem[];
+        leaveTypes: LeaveType[];
+        leaveBalances: LeaveBalance[];
+        leaves: LeaveReq[];
+        compOffs: CompOffReq[];
+        attendance: AttendanceRow[];
+        monthlyAttendance: MonthlyAttendanceData;
+        salaryStructures: SalaryStructure[];
+        payrollAdjustments: PayrollAdjustment[];
+        payslips: PayslipRow[];
+        taxDeclarations: TaxDeclaration[];
+        fnfSettlements: FnfSettlement[];
+        expenses: ExpenseClaim[];
+        loans: LoanAdvance[];
+        performance: PerfRow[];
+        appraisalCycles: AppraisalCycle[];
+        appraisalGoals: AppraisalGoal[];
+        appraisals: AppraisalRow[];
+        assets: AssetItem[];
+        helpdesk: HelpdeskTicket[];
+        announcements: AnnouncementItem[];
+        settings: HrmsSettings;
+      }>(`/bootstrap?date=${encodeURIComponent(absentDate)}&periodYm=${encodeURIComponent(periodYm)}`);
 
-      setKpis(kpiRes);
-      setAbsentRows(absentRes.items ?? []);
-      setDepartments(deptRes.items ?? []);
-      setEmployees(empRes.items ?? []);
-      setOnboardingTasks(taskRes.items ?? []);
-      setDocs(docRes.items ?? []);
-      setLetters(letterRes.items ?? []);
-      setShifts(shiftRes.items ?? []);
-      setHolidays(holRes.items ?? []);
-      setLeaveTypes(ltRes.items ?? []);
-      setLeaveBalances(lbRes.items ?? []);
-      setLeaves(leaveRes.items ?? []);
-      setCompOffs(coRes.items ?? []);
-      setAttendance(attRes.items ?? []);
-      setMonthlyAtt(monRes);
-      setSalaryStructures(salRes.items ?? []);
-      setAdjustments(adjRes.items ?? []);
-      setPayslips(slipRes.items ?? []);
-      setTaxDeclarations(taxRes.items ?? []);
-      setFnfList(fnfRes.items ?? []);
-      setExpenses(expRes.items ?? []);
-      setLoans(loanRes.items ?? []);
-      setPerformance(perfRes.items ?? []);
-      setCycles(cycRes.items ?? []);
-      setGoals(goalRes.items ?? []);
-      setAppraisals(apprRes.items ?? []);
-      setAssets(assetRes.items ?? []);
-      setTickets(tktRes.items ?? []);
-      setAnnouncements(annRes.items ?? []);
-      setSettings(setRes);
+      setKpis(data.kpis);
+      setAbsentRows(data.absentRows ?? []);
+      setDepartments(data.departments ?? []);
+      setEmployees(data.employees ?? []);
+      setOnboardingTasks(data.onboardingTasks ?? []);
+      setDocs(data.documents ?? []);
+      setLetters(data.letters ?? []);
+      setShifts(data.shifts ?? []);
+      setHolidays(data.holidays ?? []);
+      setLeaveTypes(data.leaveTypes ?? []);
+      setLeaveBalances(data.leaveBalances ?? []);
+      setLeaves(data.leaves ?? []);
+      setCompOffs(data.compOffs ?? []);
+      setAttendance(data.attendance ?? []);
+      setMonthlyAtt(data.monthlyAttendance);
+      setSalaryStructures(data.salaryStructures ?? []);
+      setAdjustments(data.payrollAdjustments ?? []);
+      setPayslips(data.payslips ?? []);
+      setTaxDeclarations(data.taxDeclarations ?? []);
+      setFnfList(data.fnfSettlements ?? []);
+      setExpenses(data.expenses ?? []);
+      setLoans(data.loans ?? []);
+      setPerformance(data.performance ?? []);
+      setCycles(data.appraisalCycles ?? []);
+      setGoals(data.appraisalGoals ?? []);
+      setAppraisals(data.appraisals ?? []);
+      setAssets(data.assets ?? []);
+      setTickets(data.helpdesk ?? []);
+      setAnnouncements(data.announcements ?? []);
+      setSettings(data.settings);
     } catch (err) {
       setMsg((err as Error).message);
     } finally {

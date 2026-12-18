@@ -1,3 +1,4 @@
+import { paise, ratio, mulRatio, roundToPaise, shareBasisPoints, toRupeeString } from '@cog/money';
 import type { TxLike } from './boq-writes.js';
 
 export type HealthStatus = 'on_track' | 'at_risk' | 'delayed' | 'ahead' | 'not_started';
@@ -123,9 +124,15 @@ export async function getCommandCentreOverview(tx: TxLike) {
       }
     }
 
-    const weightedPlannedPct = Math.round((planSum / totalW) / 100 * 100) / 100;
-    const weightedActualPct = Math.round((actSum / totalW) / 100 * 100) / 100;
-    const spi = weightedPlannedPct > 0 ? Math.round((weightedActualPct / weightedPlannedPct) * 100) / 100 : null;
+    const denom10k = mulRatio(paise(BigInt(Math.round(totalW))), ratio(10000n, 1n), roundToPaise);
+    const planBp = totalW > 0 ? shareBasisPoints(paise(BigInt(Math.round(planSum))), denom10k) : 0;
+    const actBp = totalW > 0 ? shareBasisPoints(paise(BigInt(Math.round(actSum))), denom10k) : 0;
+    const weightedPlannedPct = Number(toRupeeString(paise(BigInt(planBp))));
+    const weightedActualPct = Number(toRupeeString(paise(BigInt(actBp))));
+    const spi =
+      planBp > 0
+        ? Number(toRupeeString(roundToPaise(BigInt(shareBasisPoints(paise(BigInt(actBp)), paise(BigInt(planBp)))), 100n)))
+        : null;
 
     let health: HealthStatus = 'on_track';
     if (weightedActualPct === 0 && weightedPlannedPct === 0) health = 'not_started';
@@ -243,14 +250,14 @@ export async function getCommandCentreOverview(tx: TxLike) {
       department: d.department,
       totalActivities: d.total,
       delayedActivities: d.delayed,
-      avgProgressPct: Math.round(d.progressSum / Math.max(1, d.total)),
+      avgProgressPct: Math.round(shareBasisPoints(paise(BigInt(Math.round(d.progressSum))), mulRatio(paise(BigInt(Math.max(1, d.total))), ratio(100n, 1n), roundToPaise))),
     })),
     employeeWorkload: Array.from(empMap.values()).map((e) => ({
       employeeId: e.employeeId,
       employeeName: e.employeeName,
       assignedActivities: e.total,
       delayedActivities: e.delayed,
-      avgProgressPct: Math.round(e.progressSum / Math.max(1, e.total)),
+      avgProgressPct: Math.round(shareBasisPoints(paise(BigInt(Math.round(e.progressSum))), mulRatio(paise(BigInt(Math.max(1, e.total))), ratio(100n, 1n), roundToPaise))),
     })),
   };
 }

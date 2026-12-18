@@ -113,6 +113,107 @@ export function hrmsRoutes(options: HrmsRoutesOptions = {}): Hono {
   const readRole = options.readRole ?? passThrough;
   const manageHrRole = options.manageHrRole ?? passThrough;
 
+  app.get('/bootstrap', readRole, async (c) => {
+    const date = c.req.query('date') ?? new Date().toISOString().slice(0, 10);
+    const periodYm = c.req.query('periodYm') ?? new Date().toISOString().slice(0, 7);
+    const tx = db(c);
+    const [
+      kpis,
+      absentRows,
+      departments,
+      employees,
+      onboardingTasks,
+      documents,
+      letters,
+      shifts,
+      holidays,
+      leaveTypes,
+      leaveBalances,
+      leaves,
+      compOffs,
+      attendance,
+      monthlyAttendance,
+      salaryStructures,
+      payrollAdjustments,
+      payslips,
+      taxDeclarations,
+      fnfSettlements,
+      expenses,
+      loans,
+      performance,
+      appraisalCycles,
+      appraisalGoals,
+      appraisals,
+      assets,
+      helpdesk,
+      announcements,
+      settings,
+    ] = await Promise.all([
+      getHrmsDashboardKpis(tx, date),
+      getAbsentEmployeesReport(tx, date),
+      listDepartments(tx),
+      listEmployees(tx, {}),
+      listOnboardingTasks(tx),
+      listEmployeeDocuments(tx),
+      listGeneratedLetters(tx),
+      listShifts(tx),
+      listHolidays(tx),
+      listLeaveTypes(tx),
+      getLeaveBalances(tx),
+      listLeaveRequests(tx),
+      listCompOffRequests(tx),
+      listAttendance(tx),
+      getMonthlyAttendanceSummary(tx, periodYm),
+      listSalaryStructures(tx),
+      listPayrollAdjustments(tx, periodYm),
+      listPayslips(tx, { periodYm }),
+      listTaxDeclarations(tx),
+      listFnfSettlements(tx),
+      listExpenseClaims(tx),
+      listLoansAdvances(tx),
+      getEmployeePerformance(tx),
+      listAppraisalCycles(tx),
+      listAppraisalGoals(tx),
+      listAppraisals(tx),
+      listAssets(tx),
+      listHelpdeskTickets(tx),
+      listAnnouncements(tx),
+      getHrmsSettings(tx),
+    ]);
+    return c.json({
+      kpis,
+      absentRows,
+      departments,
+      employees,
+      onboardingTasks,
+      documents,
+      letters,
+      shifts,
+      holidays,
+      leaveTypes,
+      leaveBalances,
+      leaves,
+      compOffs,
+      attendance,
+      monthlyAttendance,
+      salaryStructures,
+      payrollAdjustments,
+      payslips,
+      taxDeclarations,
+      fnfSettlements,
+      expenses,
+      loans,
+      performance,
+      appraisalCycles,
+      appraisalGoals,
+      appraisals,
+      assets,
+      helpdesk,
+      announcements,
+      settings,
+    });
+  });
+
   // --- Dashboard & Reports ---
   app.get('/dashboard-kpis', readRole, async (c) => {
     const data = await getHrmsDashboardKpis(db(c), c.req.query('date'));
@@ -417,7 +518,7 @@ export function hrmsRoutes(options: HrmsRoutesOptions = {}): Hono {
         leaveTypeId: z.string().uuid(),
         startDate: z.string().min(1),
         endDate: z.string().min(1),
-        daysCount: z.number().positive(),
+        daysCount: z.coerce.number().positive(),
         reason: z.string().optional(),
       })
       .parse(await c.req.json());
@@ -442,7 +543,7 @@ export function hrmsRoutes(options: HrmsRoutesOptions = {}): Hono {
       .object({
         employeeId: z.string().uuid(),
         workedDate: z.string().min(1),
-        daysCount: z.number().positive().optional(),
+        daysCount: z.coerce.number().positive().optional(),
         reason: z.string().optional(),
       })
       .parse(await c.req.json());
@@ -593,8 +694,10 @@ export function hrmsRoutes(options: HrmsRoutesOptions = {}): Hono {
   });
 
   app.post('/payslips/generate', manageHrRole, async (c) => {
-    const body = z.object({ periodYm: z.string().min(7) }).parse(await c.req.json());
-    const result = await generateMonthlyPayslips(db(c), tenantOf(c), body.periodYm);
+    const body = z.object({ periodYm: z.string().min(7), allowUnlocked: z.boolean().optional() }).parse(await c.req.json());
+    const result = await generateMonthlyPayslips(db(c), tenantOf(c), body.periodYm, {
+      ...(body.allowUnlocked !== undefined ? { allowUnlocked: body.allowUnlocked } : {}),
+    });
     return c.json(result, 201);
   });
 
@@ -859,8 +962,8 @@ export function hrmsRoutes(options: HrmsRoutesOptions = {}): Hono {
     const body = z
       .object({
         companyDisplayName: z.string().optional(),
-        pfEmployerPct: z.number().min(0).max(50).optional(),
-        pfEmployeePct: z.number().min(0).max(50).optional(),
+        pfEmployerPct: z.coerce.number().min(0).max(50).optional(),
+        pfEmployeePct: z.coerce.number().min(0).max(50).optional(),
         esicEnabled: z.boolean().optional(),
         ptDefaultPaise: z.string().regex(/^\d+$/).optional(),
         workingDaysPerMonth: z.number().int().min(1).max(31).optional(),

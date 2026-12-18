@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { formatBasisPoints, paise, parseQuantityToParts, parseWholeNumber, shareBasisPoints } from '@cog/money';
 import {
   hrmsFetch,
   type AttendanceRow,
@@ -173,7 +174,7 @@ export function ShiftsAndHolidaysSection({
   const [shiftName, setShiftName] = useState('');
   const [startTime, setStartTime] = useState('09:30');
   const [endTime, setEndTime] = useState('18:30');
-  const [graceMinutes, setGraceMinutes] = useState(15);
+  const [graceMinutes, setGraceMinutes] = useState('15');
 
   const [holidayDate, setHolidayDate] = useState('');
   const [holidayName, setHolidayName] = useState('');
@@ -182,7 +183,7 @@ export function ShiftsAndHolidaysSection({
   async function addShift(ev: React.FormEvent) {
     ev.preventDefault();
     try {
-      await hrmsFetch('/shifts', { method: 'POST', body: JSON.stringify({ name: shiftName, startTime, endTime, graceMinutes }) });
+      await hrmsFetch('/shifts', { method: 'POST', body: JSON.stringify({ name: shiftName, startTime, endTime, graceMinutes: parseWholeNumber(graceMinutes || '15', 'Grace') }) });
       setShiftName('');
       onMessage('Shift created');
       await onRefresh();
@@ -215,7 +216,7 @@ export function ShiftsAndHolidaysSection({
             <input required className="erp-input" placeholder="Shift name (e.g. General Site)" value={shiftName} onChange={(e) => setShiftName(e.target.value)} />
             <input type="time" className="erp-input" value={startTime} onChange={(e) => setStartTime(e.target.value)} />
             <input type="time" className="erp-input" value={endTime} onChange={(e) => setEndTime(e.target.value)} />
-            <input type="number" className="erp-input" placeholder="Grace mins" value={graceMinutes} onChange={(e) => setGraceMinutes(Number(e.target.value))} />
+            <input type="number" className="erp-input" placeholder="Grace mins" value={graceMinutes} onChange={(e) => setGraceMinutes(e.target.value)} />
             <button type="submit" className="erp-btn erp-btn-primary">Add Shift</button>
           </form>
 
@@ -299,16 +300,16 @@ export function LeavesAndCompOffSection({
   const [ltId, setLtId] = useState(leaveTypes[0]?.id ?? '');
   const [startDate, setStartDate] = useState(new Date().toISOString().slice(0, 10));
   const [endDate, setEndDate] = useState(new Date().toISOString().slice(0, 10));
-  const [daysCount, setDaysCount] = useState(1);
+  const [daysCount, setDaysCount] = useState('1');
   const [reason, setReason] = useState('');
 
   const [ltCode, setLtCode] = useState('');
   const [ltName, setLtName] = useState('');
-  const [ltQuota, setLtQuota] = useState(12);
+  const [ltQuota, setLtQuota] = useState('12');
 
   const [coEmpId, setCoEmpId] = useState(employees[0]?.id ?? '');
   const [coDate, setCoDate] = useState(new Date().toISOString().slice(0, 10));
-  const [coDays, setCoDays] = useState(1);
+  const [coDays, setCoDays] = useState('1');
   const [coReason, setCoReason] = useState('');
 
   async function applyLeave(ev: React.FormEvent) {
@@ -341,7 +342,7 @@ export function LeavesAndCompOffSection({
   async function addLeaveType(ev: React.FormEvent) {
     ev.preventDefault();
     try {
-      await hrmsFetch('/leave-types', { method: 'POST', body: JSON.stringify({ code: ltCode, name: ltName, annualQuota: ltQuota, isPaid: true }) });
+      await hrmsFetch('/leave-types', { method: 'POST', body: JSON.stringify({ code: ltCode, name: ltName, annualQuota: parseWholeNumber(ltQuota || '12', 'Quota'), isPaid: true }) });
       setLtCode('');
       setLtName('');
       await onRefresh();
@@ -381,7 +382,7 @@ export function LeavesAndCompOffSection({
             </select>
             <input type="date" className="erp-input" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
             <input type="date" className="erp-input" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
-            <input type="number" step="0.5" min="0.5" className="erp-input" value={daysCount} onChange={(e) => setDaysCount(Number(e.target.value))} />
+            <input type="number" step="0.5" min="0.5" className="erp-input" value={daysCount} onChange={(e) => setDaysCount(e.target.value)} />
             <input className="erp-input" placeholder="Reason" value={reason} onChange={(e) => setReason(e.target.value)} />
             <button type="submit" className="erp-btn erp-btn-primary">Apply Leave</button>
           </form>
@@ -431,7 +432,7 @@ export function LeavesAndCompOffSection({
               {employees.map((e) => <option key={e.id} value={e.id}>{e.fullName}</option>)}
             </select>
             <input type="date" className="erp-input" value={coDate} onChange={(e) => setCoDate(e.target.value)} />
-            <input type="number" step="0.5" min="0.5" className="erp-input" value={coDays} onChange={(e) => setCoDays(Number(e.target.value))} />
+            <input type="number" step="0.5" min="0.5" className="erp-input" value={coDays} onChange={(e) => setCoDays(e.target.value)} />
             <input className="erp-input" placeholder="Worked holiday/weekend reason" value={coReason} onChange={(e) => setCoReason(e.target.value)} />
             <button type="submit" className="erp-btn erp-btn-primary">Request Comp-Off</button>
           </form>
@@ -474,7 +475,7 @@ export function LeavesAndCompOffSection({
           <form className="hrms-inline-form" onSubmit={addLeaveType}>
             <input required className="erp-input" placeholder="Code (CL/SL/EL)" value={ltCode} onChange={(e) => setLtCode(e.target.value)} />
             <input required className="erp-input" placeholder="Leave Type Name" value={ltName} onChange={(e) => setLtName(e.target.value)} />
-            <input type="number" className="erp-input" placeholder="Annual Quota" value={ltQuota} onChange={(e) => setLtQuota(Number(e.target.value))} />
+            <input type="number" className="erp-input" placeholder="Annual Quota" value={ltQuota} onChange={(e) => setLtQuota(e.target.value)} />
             <button type="submit" className="erp-btn erp-btn-primary">Add Leave Type</button>
           </form>
           <div className="erp-table-wrap">
@@ -482,14 +483,22 @@ export function LeavesAndCompOffSection({
               <thead><tr><th>Code</th><th>Employee</th><th>Leave Type</th><th>Utilization</th><th>Remaining</th></tr></thead>
               <tbody>
                 {leaveBalances.slice(0, 30).map((b) => {
-                  const pct = b.annualQuota > 0 ? Math.min(100, Math.round((Number(b.usedDays) / b.annualQuota) * 100)) : 0;
+                  const usedParts = parseQuantityToParts(b.usedDays || '0', 'Used');
+                  const usedTenths = BigInt(usedParts.quantityWhole) * 1_000_000n + BigInt(usedParts.quantityMillionths);
+                  const quotaTenths = BigInt(b.annualQuota) * 1000000n;
+                  const pctCss =
+                    quotaTenths > 0n
+                      ? formatBasisPoints(
+                          usedTenths >= quotaTenths ? 10000 : shareBasisPoints(paise(usedTenths), paise(quotaTenths)),
+                        ).replace(/\s/g, '')
+                      : '0%';
                   return (
                     <tr key={`${b.employeeId}-${b.leaveTypeId}`}>
                       <td className="erp-mono">{b.employeeCode}</td>
                       <td><strong>{b.fullName}</strong></td>
                       <td>{b.leaveTypeName} ({b.leaveTypeCode})</td>
                       <td style={{ minWidth: 140 }}>
-                        <div className="hrms-progress-track"><div className="hrms-progress-fill" style={{ width: `${pct}%` }} /></div>
+                        <div className="hrms-progress-track"><div className="hrms-progress-fill" style={{ width: pctCss }} /></div>
                         <div className="erp-sub" style={{ margin: '2px 0 0' }}>{b.usedDays} / {b.annualQuota} used</div>
                       </td>
                       <td><strong>{b.remainingDays}</strong></td>

@@ -211,7 +211,7 @@ export default function CommandCentrePage() {
                     <td>
                       <div className="erp-progress-row">
                         <div className="erp-progress-track">
-                          <div className="erp-progress-fill" style={{ width: `${Math.min(100, p.weightedPlannedPct)}%` }} />
+                          <div className="erp-progress-fill" style={{ width: `${p.weightedPlannedPct > 100 ? 100 : p.weightedPlannedPct}%` }} />
                         </div>
                         <span className="erp-mono">{p.weightedPlannedPct}%</span>
                       </div>
@@ -219,7 +219,7 @@ export default function CommandCentrePage() {
                     <td>
                       <div className="erp-progress-row">
                         <div className="erp-progress-track">
-                          <div className={`erp-progress-fill ${p.health === 'delayed' ? 'is-bad' : 'is-ok'}`} style={{ width: `${Math.min(100, p.weightedActualPct)}%` }} />
+                          <div className={`erp-progress-fill ${p.health === 'delayed' ? 'is-bad' : 'is-ok'}`} style={{ width: `${p.weightedActualPct > 100 ? 100 : p.weightedActualPct}%` }} />
                         </div>
                         <span className="erp-mono">{p.weightedActualPct}%</span>
                       </div>

@@ -80,8 +80,7 @@ export async function OrderView({ id, pdf, projectId }: { id: string; pdf: strin
     load(client, API_ROUTES.myEntitlements, {}),
   ]);
   // every decision needs `approve_po` on the server (super admins with `manage_users` may also approve)
-  const isSuperAdmin = me.kind === 'ok' && me.data.actions.includes('manage_users');
-  const mayDecide = me.kind === 'ok' && (me.data.actions.includes('approve_po') || isSuperAdmin);
+  const mayDecide = me.kind === 'ok' && me.data.actions.includes('approve_po');
   // renumbering answers to `create_po` (`route-grants.ts`): finance and the accountant reach the order without it
   const mayRename = me.kind === 'ok' && me.data.actions.includes('create_po');
 
@@ -122,7 +121,7 @@ export async function OrderView({ id, pdf, projectId }: { id: string; pdf: strin
 
   const waiting = blocked.kind === 'ok' ? (blocked.data.items.find((b) => b.id === id) ?? null) : null;
   const steps = drawSteps(approval.kind === 'ok' ? approval.data.steps : null, approverLabel);
-  const ownOrder = !isSuperAdmin && whoami.kind === 'ok' && waiting !== null && whoami.data.principalId === waiting.requesterId;
+  const ownOrder = whoami.kind === 'ok' && waiting !== null && whoami.data.principalId === waiting.requesterId;
 
   const rates = new Set(items.map((l) => l.gstRate));
   const oneRate = rates.size === 1 ? [...rates][0] : undefined;

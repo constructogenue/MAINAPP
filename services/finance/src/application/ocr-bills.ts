@@ -56,17 +56,17 @@ export async function recordOcrExtraction(
   const jobId = randomUUID();
   const extId = randomUUID();
 
-  // Auto-resolve vendor by GSTIN or name
+  // Auto-resolve vendor by GSTIN or canonical name
   const vendorRows = await tx.query<{ id: string }>(
     `SELECT id FROM procurement.vendors
-      WHERE (gstin <> '' AND upper(gstin) = upper($1))
-         OR lower(legal_name) = lower($2)
+      WHERE (gstin IS NOT NULL AND gstin <> '' AND upper(gstin) = upper($1))
+         OR lower(name) = lower($2)
       LIMIT 1`,
     [input.vendorGstin.trim(), input.vendorLegalName.trim()],
   );
   const vendorId = vendorRows[0]?.id ?? null;
 
-  // Auto-resolve PO by poReference
+  // Auto-resolve PO by canonical number column
   let poId: string | null = null;
   let projectId: string | null = null;
   let poTotalPaise: bigint | null = null;
@@ -74,50 +74,59 @@ export async function recordOcrExtraction(
   let grnReceivedPaise: bigint | null = null;
 
   if (input.poReference.trim()) {
-    const poRows = await tx.query<{ id: string; project_id: string; total_paise: string }>(
-      `SELECT po.id, po.project_id,
-              COALESCE((SELECT SUM(l.line_total_paise) FROM procurement.po_lines l WHERE l.purchase_order_id = po.id), 0)::text AS total_paise
+    const poRows = await tx.query<{ id: string; project_id: string | null; gross: string }>(
+      `SELECT po.id, po.project_id, po.gross::text AS gross
          FROM procurement.purchase_orders po
-        WHERE lower(po.po_number) = lower($1)
+        WHERE lower(po.number) = lower($1)
         LIMIT 1`,
       [input.poReference.trim()],
     );
     if (poRows.length > 0) {
       poId = poRows[0]!.id;
       projectId = poRows[0]!.project_id;
-      poTotalPaise = BigInt(poRows[0]!.total_paise);
+      poTotalPaise = BigInt(poRows[0]!.gross);
 
       const billedRows = await tx.query<{ billed: string }>(
-        `SELECT COALESCE(SUM(total_paise), 0)::text AS billed
+        `SELECT COALESCE(SUM(amount_claimed), 0)::text AS billed
            FROM procurement.vendor_bills
-          WHERE purchase_order_id = $1 AND status <> 'rejected'`,
+          WHERE purchase_order_id = $1 AND state <> 'returned'`,
         [poId],
       );
       alreadyBilledPaise = BigInt(billedRows[0]?.billed ?? '0');
 
-      const grnRows = await tx.query<{ grn_val: string }>(
-        `SELECT COALESCE(SUM(gl.accepted_qty_micros * pl.unit_rate_paise / 1000000), 0)::text AS grn_val
-           FROM procurement.grn_lines gl
-           JOIN procurement.grns g ON g.tenant_id = gl.tenant_id AND g.id = gl.grn_id
-           JOIN procurement.po_lines pl ON pl.tenant_id = gl.tenant_id AND pl.id = gl.po_line_id
-          WHERE g.purchase_order_id = $1`,
+      // Derive accepted receipt / measurement value from stock movements & certified measurements
+      const stockRows = await tx.query<{ val: string }>(
+        `SELECT COALESCE(SUM(sm.quantity_micros * pol.unit_rate / 1000000), 0)::text AS val
+           FROM procurement.stock_movements sm
+           JOIN procurement.purchase_order_lines pol
+             ON pol.tenant_id = sm.tenant_id
+            AND pol.purchase_order_id = $1
+          WHERE sm.kind = 'receipt'
+            AND sm.purchase_order_id = $1`,
         [poId],
       );
-      if (grnRows.length > 0) {
-        grnReceivedPaise = BigInt(grnRows[0]!.grn_val);
+      if (stockRows.length > 0 && BigInt(stockRows[0]!.val) > 0n) {
+        grnReceivedPaise = BigInt(stockRows[0]!.val);
       }
     }
   }
 
-  // Duplicate invoice number check
+  // Duplicate invoice number check against both OCR queue and canonical vendor_bills
   let isDuplicate = false;
   if (input.invoiceNumber.trim()) {
     const dupRows = await tx.query<{ cnt: number }>(
-      `SELECT COUNT(*)::int AS cnt FROM finance.invoice_extractions
-        WHERE lower(invoice_number) = lower($1)
-          AND ($2 = '' OR upper(vendor_gstin) = upper($2))
-          AND match_status <> 'rejected'`,
-      [input.invoiceNumber.trim(), input.vendorGstin.trim()],
+      `SELECT (
+         (SELECT COUNT(*)::int FROM finance.invoice_extractions
+           WHERE lower(invoice_number) = lower($1)
+             AND ($2 = '' OR upper(vendor_gstin) = upper($2))
+             AND match_status <> 'rejected')
+         +
+         (SELECT COUNT(*)::int FROM procurement.vendor_bills
+           WHERE lower(bill_number) = lower($1)
+             AND ($3::uuid IS NULL OR vendor_id = $3::uuid)
+             AND state <> 'returned')
+       ) AS cnt`,
+      [input.invoiceNumber.trim(), input.vendorGstin.trim(), vendorId],
     );
     isDuplicate = (dupRows[0]?.cnt ?? 0) > 0;
   }
@@ -188,8 +197,18 @@ export async function reviewOcrExtraction(
     totalPaise?: string;
   },
 ) {
-  const rows = await tx.query<{ id: string; job_id: string; match_status: string }>(
-    `SELECT id, job_id, match_status FROM finance.invoice_extractions WHERE id = $1`,
+  const rows = await tx.query<{
+    id: string;
+    job_id: string;
+    match_status: string;
+    vendor_id: string | null;
+    purchase_order_id: string | null;
+    invoice_number: string;
+    total_paise: string;
+    posted_bill_id: string | null;
+  }>(
+    `SELECT id, job_id, match_status, vendor_id, purchase_order_id, invoice_number, total_paise::text AS total_paise, posted_bill_id
+       FROM finance.invoice_extractions WHERE id = $1 FOR UPDATE`,
     [extractionId],
   );
   if (rows.length === 0) return null;
@@ -206,7 +225,27 @@ export async function reviewOcrExtraction(
     return { id: extractionId, status: 'rejected' };
   }
 
-  // Finance-approved gate: marks extraction approved and ready for bill posting
+  const finalVendorId = overrides?.vendorId ?? ext.vendor_id;
+  const finalPoId = overrides?.purchaseOrderId ?? ext.purchase_order_id;
+  const finalInvNo = (overrides?.invoiceNumber ?? ext.invoice_number).trim();
+  const finalTotalPaise = overrides?.totalPaise ?? ext.total_paise;
+
+  // Create canonical procurement.vendor_bills record when PO & vendor are resolved and not yet posted
+  let postedBillId = ext.posted_bill_id;
+  if (!postedBillId && finalPoId && finalVendorId && finalInvNo && BigInt(finalTotalPaise || '0') > 0n) {
+    const billId = randomUUID();
+    const inserted = await tx.query<{ id: string }>(
+      `INSERT INTO procurement.vendor_bills
+         (tenant_id, id, purchase_order_id, vendor_id, bill_number, amount_claimed, narrative, state, submitted_by)
+       VALUES ($1, $2, $3, $4, $5, $6::bigint, 'Posted from verified OCR extraction', 'submitted', $7)
+       ON CONFLICT (tenant_id, vendor_id, bill_number) DO NOTHING
+       RETURNING id`,
+      [ctx.tenantId, billId, finalPoId, finalVendorId, finalInvNo, finalTotalPaise, ctx.principal.id],
+    );
+    if (inserted[0]) postedBillId = inserted[0].id;
+  }
+
+  // Finance-approved gate: marks extraction approved and links canonical vendor bill
   await tx.query(
     `UPDATE finance.invoice_extractions
         SET match_status = 'approved',
@@ -215,6 +254,7 @@ export async function reviewOcrExtraction(
             invoice_number = COALESCE($4, invoice_number),
             invoice_date = COALESCE($5::date, invoice_date),
             total_paise = COALESCE($6::bigint, total_paise),
+            posted_bill_id = COALESCE($9::uuid, posted_bill_id),
             corrected_json = $7::jsonb,
             reviewed_by = $8,
             reviewed_at = now()
@@ -228,8 +268,9 @@ export async function reviewOcrExtraction(
       overrides?.totalPaise ?? null,
       JSON.stringify(overrides ?? {}),
       ctx.principal.id,
+      postedBillId,
     ],
   );
   await tx.query(`UPDATE finance.invoice_ocr_jobs SET status = 'approved' WHERE id = $1`, [ext.job_id]);
-  return { id: extractionId, status: 'approved' };
+  return { id: extractionId, status: 'approved', postedBillId };
 }

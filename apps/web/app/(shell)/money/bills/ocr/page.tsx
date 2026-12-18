@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { add, formatIndianRupees, fromWire, parseRupeesToWire, toWire, ZERO } from '@cog/money';
 
 interface OcrQueueItem {
   jobId: string;
@@ -42,8 +43,20 @@ export default function InvoiceOcrPage() {
       formData.append('file', file);
       const parsedRes = await fetch('/api/ai/parse-invoice', { method: 'POST', body: formData });
       const parsed = await parsedRes.json();
-      const d = parsed.data ?? {};
-      const toPaise = (v: unknown) => String(Math.round((Number(v) || 0) * 100));
+      if (!parsedRes.ok || !parsed.ok) {
+        setMsg(parsed.error || 'Failed to parse invoice file.');
+        return;
+      }
+      const d = parsed.fields ?? {};
+      const toWire = (v: unknown) => {
+        const str = String(v ?? '').replace(/,/g, '').trim();
+        if (!str) return '0';
+        try {
+          return parseRupeesToWire(str, 'Amount');
+        } catch {
+          return '0';
+        }
+      };
 
       const saveRes = await fetch('/api/erp/finance/ocr-invoices', {
         method: 'POST',
@@ -52,18 +65,18 @@ export default function InvoiceOcrPage() {
           fileName: file.name,
           mimeType: file.type || 'application/pdf',
           fileSizeBytes: file.size,
-          ocrEngine: parsed.engine || 'gemini+regex',
-          confidenceBp: 8500,
+          ocrEngine: parsed.engine || parsed.source || 'regex-text',
+          confidenceBp: typeof parsed.confidenceBp === 'number' ? parsed.confidenceBp : 0,
           vendorLegalName: d.vendorName || '',
           vendorGstin: d.gstin || '',
           invoiceNumber: d.invoiceNumber || '',
           invoiceDate: d.invoiceDate || null,
           poReference: d.poNumber || '',
-          taxablePaise: toPaise(d.taxableAmount),
-          cgstPaise: toPaise(d.cgst),
-          sgstPaise: toPaise(d.sgst),
-          igstPaise: toPaise(d.igst),
-          totalPaise: toPaise(d.totalAmount),
+          taxablePaise: toWire(d.taxableAmount),
+          cgstPaise: toWire(d.cgst),
+          sgstPaise: toWire(d.sgst),
+          igstPaise: toWire(d.igst),
+          totalPaise: toWire(d.totalAmount),
           rawExtractedJson: d,
           matchMode,
         }),
@@ -71,6 +84,9 @@ export default function InvoiceOcrPage() {
       if (saveRes.ok) {
         setMsg('Invoice extracted and queued for finance verification.');
         await load();
+      } else {
+        const err = await saveRes.json().catch(() => ({}));
+        setMsg(err.message || err.error || 'Failed to queue OCR extraction.');
       }
     } finally {
       setBusy(false);
@@ -127,14 +143,20 @@ export default function InvoiceOcrPage() {
         </div>
         <div className="erp-kpi">
           <div className="erp-kpi-label">Total Extracted</div>
-          <div className="erp-kpi-val">₹{Math.round(items.reduce((a, i) => a + Number(i.totalPaise || 0), 0) / 100).toLocaleString('en-IN')}</div>
+          <div className="erp-kpi-val">
+            {formatIndianRupees((() => {
+              let sum = ZERO;
+              for (const i of items) sum = add(sum, fromWire(i.totalPaise || '0'));
+              return toWire(sum);
+            })())}
+          </div>
         </div>
       </div>
 
       <div className="erp-dropzone">
         <div>
           <strong style={{ fontSize: 14 }}>Upload Vendor GST Invoice (PDF, PNG, JPG)</strong>
-          <div className="erp-sub">AI extracts GSTIN, invoice number, taxable value, CGST/SGST/IGST &amp; matches against PO/GRN.</div>
+          <div className="erp-sub">AI extracts GSTIN, invoice number, taxable value, CGST, SGST, IGST &amp; matches against PO/GRN.</div>
         </div>
         <label className="erp-btn erp-btn-primary">
           {busy ? 'Extracting...' : 'Select Invoice File'}
@@ -174,7 +196,7 @@ export default function InvoiceOcrPage() {
                       <div className="erp-mono">{item.vendorGstin || 'No GSTIN'}</div>
                     </td>
                     <td className="erp-mono">{item.poReference || '—'}</td>
-                    <td><strong>₹{(Number(item.totalPaise) / 100).toLocaleString('en-IN')}</strong></td>
+                    <td><strong>{formatIndianRupees(item.totalPaise || '0')}</strong></td>
                     <td>
                       <span className="erp-badge erp-badge-gray">{item.matchStatus}</span>
                       {item.validationFlags?.length > 0 && (

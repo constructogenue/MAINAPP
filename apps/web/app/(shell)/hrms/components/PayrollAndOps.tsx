@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { ZERO, add, fromWire, parseWholeNumber, toRupeeString, toWire } from '@cog/money';
 import {
   formatInrPaise,
   hrmsFetch,
@@ -61,9 +62,17 @@ export function PayrollSection({
 
   const [previewSlip, setPreviewSlip] = useState<PayslipRow | null>(null);
 
-  const totalGrossPaise = payslips.reduce((acc, p) => acc + Number(p.grossPaise || 0), 0);
-  const totalDedPaise = payslips.reduce((acc, p) => acc + Number(p.deductionsPaise || 0), 0);
-  const totalNetPaise = payslips.reduce((acc, p) => acc + Number(p.netPaise || 0), 0);
+  let totalGross = ZERO;
+  let totalDed = ZERO;
+  let totalNet = ZERO;
+  for (const p of payslips) {
+    totalGross = add(totalGross, fromWire(p.grossPaise || '0'));
+    totalDed = add(totalDed, fromWire(p.deductionsPaise || '0'));
+    totalNet = add(totalNet, fromWire(p.netPaise || '0'));
+  }
+  const totalGrossPaise = toWire(totalGross);
+  const totalDedPaise = toWire(totalDed);
+  const totalNetPaise = toWire(totalNet);
   const paidCount = payslips.filter((p) => p.status === 'paid').length;
 
   async function saveStructure(ev: React.FormEvent) {
@@ -388,7 +397,7 @@ export function TaxAndFnfSection({
       const header = 'UAN,Member Name,Gross Wages (INR),EPF Wages (INR),EE Share (INR)';
       const lines = res.items.map(
         (r) =>
-          `${r.uan || 'NA'},"${r.memberName}",${Math.round(Number(r.grossWagesPaise) / 100)},${Math.round(Number(r.epfWagesPaise) / 100)},${Math.round(Number(r.eeSharePaise) / 100)}`,
+          `${r.uan || 'NA'},"${r.memberName}",${toRupeeString(fromWire(r.grossWagesPaise || '0'))},${toRupeeString(fromWire(r.epfWagesPaise || '0'))},${toRupeeString(fromWire(r.eeSharePaise || '0'))}`,
       );
       const blob = new Blob([[header, ...lines].join('\n')], { type: 'text/csv;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
@@ -536,7 +545,7 @@ export function ExpensesAndLoansSection({
   const [loanEmpId, setLoanEmpId] = useState(employees[0]?.id ?? '');
   const [loanKind, setLoanKind] = useState<'salary_advance' | 'loan'>('salary_advance');
   const [principal, setPrincipal] = useState('');
-  const [tenure, setTenure] = useState(3);
+  const [tenure, setTenure] = useState('3');
   const [loanReason, setLoanReason] = useState('');
 
   async function submitClaim(ev: React.FormEvent) {
@@ -570,7 +579,7 @@ export function ExpensesAndLoansSection({
           employeeId: loanEmpId || employees[0]?.id,
           kind: loanKind,
           principalPaise: rupeesToPaise(principal),
-          tenureMonths: tenure,
+          tenureMonths: parseWholeNumber(tenure || '3', 'Tenure'),
           reason: loanReason,
         }),
       });
@@ -646,7 +655,7 @@ export function ExpensesAndLoansSection({
               <option value="loan">Staff Loan</option>
             </select>
             <input required type="number" className="erp-input" value={principal} onChange={(e) => setPrincipal(e.target.value)} placeholder="Principal (INR)" />
-            <input type="number" min="1" className="erp-input" value={tenure} onChange={(e) => setTenure(Number(e.target.value))} placeholder="Months" />
+            <input type="number" min="1" className="erp-input" value={tenure} onChange={(e) => setTenure(e.target.value)} placeholder="Months" />
             <input className="erp-input" value={loanReason} onChange={(e) => setLoanReason(e.target.value)} placeholder="Reason" />
             <button type="submit" className="erp-btn erp-btn-primary">Apply</button>
           </form>
@@ -985,7 +994,7 @@ export function AnnouncementsAndSettingsSection({
   const [companyName, setCompanyName] = useState(settings?.companyDisplayName ?? 'The Parallel Space Private Limited');
   const [pfEr, setPfEr] = useState(settings?.pfEmployerPct ?? '12');
   const [pfEe, setPfEe] = useState(settings?.pfEmployeePct ?? '12');
-  const [workingDays, setWorkingDays] = useState(settings?.workingDaysPerMonth ?? 26);
+  const [workingDays, setWorkingDays] = useState(String(settings?.workingDaysPerMonth ?? 26));
 
   if (mode === 'announcements') {
     return (
@@ -1061,9 +1070,9 @@ export function AnnouncementsAndSettingsSection({
               method: 'POST',
               body: JSON.stringify({
                 companyDisplayName: companyName,
-                pfEmployerPct: Number(pfEr),
-                pfEmployeePct: Number(pfEe),
-                workingDaysPerMonth: Number(workingDays),
+                pfEmployerPct: pfEr,
+                pfEmployeePct: pfEe,
+                workingDaysPerMonth: parseWholeNumber(workingDays || '26', 'Working Days'),
               }),
             });
             onMessage('HRMS settings saved');
@@ -1074,7 +1083,7 @@ export function AnnouncementsAndSettingsSection({
             <label><span>Company Display Name</span><input className="erp-input" value={companyName} onChange={(e) => setCompanyName(e.target.value)} /></label>
             <label><span>Employer PF %</span><input type="number" step="0.01" className="erp-input" value={pfEr} onChange={(e) => setPfEr(e.target.value)} /></label>
             <label><span>Employee PF %</span><input type="number" step="0.01" className="erp-input" value={pfEe} onChange={(e) => setPfEe(e.target.value)} /></label>
-            <label><span>Working Days / Month</span><input type="number" className="erp-input" value={workingDays} onChange={(e) => setWorkingDays(Number(e.target.value))} /></label>
+            <label><span>Working Days / Month</span><input type="number" className="erp-input" value={workingDays} onChange={(e) => setWorkingDays(e.target.value)} /></label>
           </div>
           <div className="hrms-form-actions"><button type="submit" className="erp-btn erp-btn-primary">Save Settings</button></div>
         </form>

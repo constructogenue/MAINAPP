@@ -89,7 +89,10 @@ export function PaymentRequestsTable({ rows }: { rows: readonly PrRowContext[] }
     return [...map.values()];
   })();
 
-  const totalSelectedNet = selectedRows.reduce((acc, r) => acc + BigInt(r.request.netAmount || '0'), 0n);
+  let totalSelectedNet = 0n;
+  for (const r of selectedRows) {
+    totalSelectedNet += BigInt(r.request.netAmount || '0');
+  }
 
   const handleBatchApprove = () => {
     if (selectedRows.length === 0) return;
@@ -185,7 +188,7 @@ export function PaymentRequestsTable({ rows }: { rows: readonly PrRowContext[] }
               <th>Mode</th>
               <th className="num">P.O Value</th>
               <th className="num">Paid</th>
-              <th className="num">Requested / TDS</th>
+              <th className="num">Requested &amp; TDS</th>
               <th className="num">Net payable</th>
               <th className="num">Current PO balance</th>
               <th>Status</th>
@@ -221,7 +224,7 @@ export function PaymentRequestsTable({ rows }: { rows: readonly PrRowContext[] }
                   <td data-label="Mode"><Pill tone="idle">{req.paymentMode}</Pill></td>
                   <td data-label="PO value" className="num"><MoneyExact wire={req.poValue} /></td>
                   <td data-label="Paid" className="num">{!req.purchaseOrderId ? 'No PO' : poPaid !== null ? <MoneyExact wire={poPaid} /> : 'Unavailable'}</td>
-                  <td data-label="Requested / TDS" className="num">
+                  <td data-label="Requested & TDS" className="num">
                     <MoneyExact wire={req.requestedAmount} />
                     <div className="muted">TDS <MoneyExact wire={req.tdsAmount} /></div>
                   </td>

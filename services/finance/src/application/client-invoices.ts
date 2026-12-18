@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { BasisPoints, TenantContext } from '@cog/contracts';
-import { add, ZERO, compare, fromWire, bp } from '@cog/money';
+import { add, ZERO, compare, fromWire, bp, formatIndianRupees } from '@cog/money';
 import { searchPattern, finishPage, keyset, precedingFilter, type PageQuery } from '@cog/service-kit';
 import { assertStatutoryOutputAllowed, type Environment, type ProvenancedRow } from '../domain/go-live-gate.js';
 import { RateLookupError, noRateAdvice, rateOn } from '../domain/rate-table.js';
@@ -589,7 +589,7 @@ export async function recordClientDocumentSend(
   tx: TxLike,
   invoiceId: string,
   recipientEmail: string,
-): Promise<ClientInvoice> {
+): Promise<{ invoice: ClientInvoice; totalInr: string }> {
   const rows = await tx.query<{ id: string }>(
     `UPDATE finance.client_invoices
         SET sent_at = now(),
@@ -601,5 +601,6 @@ export async function recordClientDocumentSend(
     [invoiceId, recipientEmail.trim()],
   );
   if (rows.length === 0) throw new ClientInvoiceNotFound('No such client document.');
-  return getClientInvoice(tx, invoiceId);
+  const invoice = await getClientInvoice(tx, invoiceId);
+  return { invoice, totalInr: formatIndianRupees(invoice.total) };
 }

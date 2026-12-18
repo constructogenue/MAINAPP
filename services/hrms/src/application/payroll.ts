@@ -211,9 +211,37 @@ export async function listPayslips(tx: TxLike, opts: { periodYm?: string; employ
   );
 }
 
-export async function generateMonthlyPayslips(tx: TxLike, ctx: TenantContext, periodYm: string) {
+export async function generateMonthlyPayslips(
+  tx: TxLike,
+  ctx: TenantContext,
+  periodYm: string,
+  opts: { allowUnlocked?: boolean } = {},
+) {
+  const [yrStr, moStr] = periodYm.split('-');
+  const year = Number(yrStr);
+  const month = Number(moStr);
+  if (!Number.isInteger(year) || !Number.isInteger(month) || month < 1 || month > 12) {
+    throw new Error('Invalid periodYm format (expected YYYY-MM).');
+  }
+  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const monthStart = `${periodYm}-01`;
+  const monthEnd = `${periodYm}-${String(daysInMonth).padStart(2, '0')}`;
+
+  if (!opts.allowUnlocked) {
+    const lockRows = await tx.query<{ id: string }>(
+      `SELECT id FROM hrms.monthly_attendance_locks WHERE period_ym = $1 LIMIT 1`,
+      [periodYm],
+    );
+    if (lockRows.length === 0) {
+      throw new Error(`Attendance for ${periodYm} must be locked before generating payroll (or pass allowUnlocked).`);
+    }
+  }
+
+  // Only salary structures effective on or before monthEnd are eligible (future revisions never alter past payroll).
   const structures = await tx.query<{
     employeeId: string;
+    dateOfJoining: string | null;
+    dateOfExit: string | null;
     basicPaise: string;
     hraPaise: string;
     allowancesPaise: string;
@@ -227,6 +255,8 @@ export async function generateMonthlyPayslips(tx: TxLike, ctx: TenantContext, pe
   }>(
     `SELECT DISTINCT ON (s.employee_id)
             s.employee_id AS "employeeId",
+            e.date_of_joining::text AS "dateOfJoining",
+            e.date_of_exit::text AS "dateOfExit",
             s.basic_paise::text AS "basicPaise",
             s.hra_paise::text AS "hraPaise",
             s.allowances_paise::text AS "allowancesPaise",
@@ -239,8 +269,39 @@ export async function generateMonthlyPayslips(tx: TxLike, ctx: TenantContext, pe
             s.esic_deduction_paise::text AS "esicDeductionPaise"
        FROM hrms.salary_structures s
        JOIN hrms.employees e ON e.tenant_id = s.tenant_id AND e.id = s.employee_id
-      WHERE e.employment_status IN ('active', 'on_notice')
+      WHERE s.effective_from <= $2::date
+        AND (e.date_of_joining IS NULL OR e.date_of_joining <= $2::date)
+        AND (e.date_of_exit IS NULL OR e.date_of_exit >= $1::date)
+        AND e.employment_status IN ('active', 'on_notice', 'separated')
       ORDER BY s.employee_id, s.effective_from DESC`,
+    [monthStart, monthEnd],
+  );
+
+  const attRows = await tx.query<{
+    employeeId: string;
+    absentDays: number;
+    halfDays: number;
+  }>(
+    `SELECT employee_id AS "employeeId",
+            COUNT(*) FILTER (WHERE status = 'absent')::int AS "absentDays",
+            COUNT(*) FILTER (WHERE status = 'half_day')::int AS "halfDays"
+       FROM hrms.attendance_logs
+      WHERE work_date BETWEEN $1::date AND $2::date
+      GROUP BY employee_id`,
+    [monthStart, monthEnd],
+  );
+
+  const unpaidLeaves = await tx.query<{ employeeId: string; unpaidDays: string }>(
+    `SELECT lr.employee_id AS "employeeId",
+            COALESCE(SUM(lr.days_count), 0)::text AS "unpaidDays"
+       FROM hrms.leave_requests lr
+       JOIN hrms.leave_types lt ON lt.tenant_id = lr.tenant_id AND lt.id = lr.leave_type_id
+      WHERE lr.status = 'approved'
+        AND lt.is_paid = false
+        AND lr.start_date <= $2::date
+        AND lr.end_date >= $1::date
+      GROUP BY lr.employee_id`,
+    [monthStart, monthEnd],
   );
 
   const adjustments = await tx.query<{ employeeId: string; kind: string; amountPaise: string }>(
@@ -252,6 +313,27 @@ export async function generateMonthlyPayslips(tx: TxLike, ctx: TenantContext, pe
 
   const generated: unknown[] = [];
   for (const s of structures) {
+    const startDay =
+      s.dateOfJoining && s.dateOfJoining > monthStart
+        ? Number(s.dateOfJoining.slice(8, 10))
+        : 1;
+    const endDay =
+      s.dateOfExit && s.dateOfExit < monthEnd
+        ? Number(s.dateOfExit.slice(8, 10))
+        : daysInMonth;
+    const employedDays = Math.max(0, endDay - startDay + 1);
+    const att = attRows.find((a) => a.employeeId === s.employeeId);
+    const lop = unpaidLeaves.find((u) => u.employeeId === s.employeeId);
+    const unpaidTenths =
+      (att?.absentDays ?? 0) * 10 +
+      (att?.halfDays ?? 0) * 5 +
+      Math.round(Number(lop?.unpaidDays ?? 0) * 10);
+    const payableTenths = Math.max(0, employedDays * 10 - unpaidTenths);
+    const payableDaysStr = (payableTenths / 10).toFixed(1);
+    const denomTenths = BigInt(daysInMonth * 10);
+    const numTenths = BigInt(payableTenths);
+    const prorate = (amt: bigint): bigint => (amt * numTenths) / denomTenths;
+
     const empAdjs = adjustments.filter((a) => a.employeeId === s.employeeId);
     let bonusPaise = 0n;
     let extraDedPaise = 0n;
@@ -261,19 +343,20 @@ export async function generateMonthlyPayslips(tx: TxLike, ctx: TenantContext, pe
       else extraDedPaise += amt;
     }
 
-    const basic = parsePaise(s.basicPaise);
-    const hra = parsePaise(s.hraPaise);
-    const otherAllow =
+    const basic = prorate(parsePaise(s.basicPaise));
+    const hra = prorate(parsePaise(s.hraPaise));
+    const otherAllow = prorate(
       parsePaise(s.allowancesPaise) +
-      parsePaise(s.specialAllowancePaise) +
-      parsePaise(s.conveyancePaise) +
-      parsePaise(s.medicalPaise);
+        parsePaise(s.specialAllowancePaise) +
+        parsePaise(s.conveyancePaise) +
+        parsePaise(s.medicalPaise),
+    );
     const gross = basic + hra + otherAllow + bonusPaise;
 
-    const pf = parsePaise(s.pfDeductionPaise);
+    const pf = prorate(parsePaise(s.pfDeductionPaise));
     const tds = parsePaise(s.tdsDeductionPaise);
-    const pt = parsePaise(s.ptDeductionPaise);
-    const otherDed = parsePaise(s.esicDeductionPaise) + extraDedPaise;
+    const pt = payableTenths > 0 ? parsePaise(s.ptDeductionPaise) : 0n;
+    const otherDed = prorate(parsePaise(s.esicDeductionPaise)) + extraDedPaise;
     const totalDed = pf + tds + pt + otherDed;
     const net = gross > totalDed ? gross - totalDed : 0n;
 
@@ -283,10 +366,11 @@ export async function generateMonthlyPayslips(tx: TxLike, ctx: TenantContext, pe
          (tenant_id, id, period_ym, employee_id, payable_days, basic_paise, hra_paise, allowances_paise,
           adjustments_paise, gross_paise, pf_deduction_paise, tds_deduction_paise, pt_deduction_paise,
           other_deductions_paise, deductions_paise, net_paise, status)
-       VALUES ($1, $2, $3, $4, 30, $5::bigint, $6::bigint, $7::bigint, $8::bigint, $9::bigint,
-               $10::bigint, $11::bigint, $12::bigint, $13::bigint, $14::bigint, $15::bigint, 'draft')
+       VALUES ($1, $2, $3, $4, $5::numeric, $6::bigint, $7::bigint, $8::bigint, $9::bigint, $10::bigint,
+               $11::bigint, $12::bigint, $13::bigint, $14::bigint, $15::bigint, $16::bigint, 'draft')
        ON CONFLICT (tenant_id, period_ym, employee_id)
        DO UPDATE SET
+         payable_days = EXCLUDED.payable_days,
          basic_paise = EXCLUDED.basic_paise,
          hra_paise = EXCLUDED.hra_paise,
          allowances_paise = EXCLUDED.allowances_paise,
@@ -299,12 +383,13 @@ export async function generateMonthlyPayslips(tx: TxLike, ctx: TenantContext, pe
          deductions_paise = EXCLUDED.deductions_paise,
          net_paise = EXCLUDED.net_paise
        WHERE hrms.payroll_runs.status = 'draft'
-       RETURNING id, employee_id AS "employeeId", period_ym AS "periodYm", net_paise::text AS "netPaise", status`,
+       RETURNING id, employee_id AS "employeeId", period_ym AS "periodYm", payable_days::text AS "payableDays", net_paise::text AS "netPaise", status`,
       [
         ctx.tenantId,
         id,
         periodYm,
         s.employeeId,
+        payableDaysStr,
         basic.toString(),
         hra.toString(),
         otherAllow.toString(),
@@ -320,7 +405,7 @@ export async function generateMonthlyPayslips(tx: TxLike, ctx: TenantContext, pe
     );
     if (rows[0]) generated.push(rows[0]);
   }
-  return { periodYm, count: generated.length, payslips: generated };
+  return { periodYm, daysInMonth, count: generated.length, payslips: generated };
 }
 
 export async function updatePayslipStatus(tx: TxLike, id: string, status: 'draft' | 'approved' | 'paid') {
