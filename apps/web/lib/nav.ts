@@ -100,7 +100,7 @@ export const NAV_FIRM: readonly NavNode[] = [
     link('/money/client-billing?tab=inflows', 'Client Inflows'),
     // the rate library (/estimation) is not drawn under Sales: it stays reachable by its address (CF-TST-01, N-15)
   ]),
-  section('projects', 'Projects', 'projects', [link('/projects', 'All projects'), link('/command-centre', 'Command Centre'), link('/boq', 'BOQ'), link('/clients', 'Clients'), link('/documents', 'Documents'), link('/hrms', 'HRMS & Workforce')]),
+  section('projects', 'Projects', 'projects', [link('/projects', 'All projects'), link('/command-centre', 'Command Centre'), link('/boq', 'BOQ'), link('/clients', 'Clients'), link('/documents', 'Documents')]),
   // what the firm buys and holds, under one head in both menus: the project's Procurement holds the same pages (CF-TST-05)
   section('procurement', 'Procurement', 'cart', [
     link('/purchase-orders', 'Purchase Orders', { count: 'unchecked', say: 'received and not checked' }),
@@ -121,6 +121,8 @@ export const NAV_FIRM: readonly NavNode[] = [
     link('/money/tds', 'Tax deducted'),
   ]),
   link('/reports', 'Reports', { icon: 'chart' }),
+  { kind: 'sep' },
+  link('/hrms', 'HRMS & Workforce', { icon: 'users' }),
 ];
 
 /** A project's lifecycle. `[projectId]` is filled in by `navFor`. */

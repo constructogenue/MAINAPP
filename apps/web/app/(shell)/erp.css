@@ -8,6 +8,45 @@
   max-width: 1440px;
 }
 
+.hrms-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(15, 23, 42, 0.52);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.hrms-modal {
+  width: min(1280px, 96vw);
+  max-height: 90vh;
+  background: var(--neutral-0);
+  border: 1px solid var(--neutral-300);
+  border-radius: 12px;
+  box-shadow: 0 24px 48px rgba(15, 23, 42, 0.24);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.hrms-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--neutral-300);
+  background: var(--neutral-100);
+}
+
+.hrms-modal-body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+}
+
 .erp-head {
   display: flex;
   flex-wrap: wrap;

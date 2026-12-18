@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { HistoryItem, Preferences, QuickCreateResponse } from '@cog/contracts';
@@ -16,6 +17,8 @@ import { SideNav, type ProjectLite } from './side-nav';
 import { TopBar } from './top-bar';
 import { KeyboardHelp } from './keyboard-help';
 import { InstallPwa } from './install-pwa';
+
+const HrmsPopupApp = dynamic(() => import('../(shell)/hrms/page'), { ssr: false });
 
 /**
  * The frame: the bar across the window, the sidebar beside the page, the
@@ -103,6 +106,16 @@ export function ShellFrame({
   // the address names one by `?projectId=` (N-18), and the shell takes it only when it is one of these projects, so there it
   // is the project or the firm and never held; read as the sidebar, the bar, the switcher and the search read it
   const projectId = shellProjectIdOf(pathname, search, projects);
+  const [hrmsOpen, setHrmsOpen] = useState(false);
+
+  useEffect(() => {
+    if (!hrmsOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setHrmsOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [hrmsOpen]);
   const held =
     projectId === null || projects.some((p) => p.id === projectId)
       ? null
@@ -149,16 +162,29 @@ export function ShellFrame({
             <InstallPwa />
           </main>
         </div>
-        <SideNav
-          who={who}
-          counts={counts}
-          projects={projects}
-          open={prefs?.sidebar.open ?? []}
-          collapsed={prefs?.sidebar.collapsed ?? false}
-          configureHref="/settings/modules"
-          quickCreate={quickCreate}
-          terms={terms}
-        />
+        <div
+          style={{ display: 'contents' }}
+          onClickCapture={(e) => {
+            if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+            const anchor = (e.target as HTMLElement | null)?.closest('a[href="/hrms"]');
+            if (anchor) {
+              e.preventDefault();
+              setMenu(false);
+              setHrmsOpen(true);
+            }
+          }}
+        >
+          <SideNav
+            who={who}
+            counts={counts}
+            projects={projects}
+            open={prefs?.sidebar.open ?? []}
+            collapsed={prefs?.sidebar.collapsed ?? false}
+            configureHref="/settings/modules"
+            quickCreate={quickCreate}
+            terms={terms}
+          />
+        </div>
       </div>
       {menu ? <div className="scrim" aria-hidden="true" onClick={() => setMenu(false)} /> : null}
       <nav className="mobile-dock" aria-label="Mobile navigation">
@@ -184,6 +210,34 @@ export function ShellFrame({
         </button>
       </nav>
       <KeyboardHelp ref={help} singleKey={singleKey} />
+      {hrmsOpen ? (
+        <div
+          className="hrms-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="HRMS & Workforce"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setHrmsOpen(false);
+          }}
+        >
+          <div className="hrms-modal">
+            <div className="hrms-modal-head">
+              <strong>HRMS &amp; Workforce</strong>
+              <div className="erp-actions">
+                <Link href="/hrms" className="erp-btn erp-btn-sm" onClick={() => setHrmsOpen(false)}>
+                  Open full page
+                </Link>
+                <button type="button" className="erp-btn erp-btn-sm" onClick={() => setHrmsOpen(false)}>
+                  Close (Esc)
+                </button>
+              </div>
+            </div>
+            <div className="hrms-modal-body">
+              <HrmsPopupApp />
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
