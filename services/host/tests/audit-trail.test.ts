@@ -36,7 +36,7 @@ describe('the audit trail', () => {
     // CF-PRJ-25); 150 on 2026-11-24 (the Tally connector's keys issued and revoked, RPT-A-3; a bill returned, J-07; a daily
     // report filed, CF-PO-18; the client's acknowledgement and design decisions, J-08): a write added or removed moves this, and
     // the entry for it with it
-    expect(routes.length).toBe(233);
+    expect(routes.length).toBe(235);
     expect(routes).toContain('POST /api/v1/portal/vendor/bills');
   });
 

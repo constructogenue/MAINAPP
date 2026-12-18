@@ -511,6 +511,11 @@ export const ROUTE_GRANTS: Readonly<Record<string, RouteGrant>> = {
   [`DELETE ${V}/projects/:projectId/schedule/dependencies/:depId`]: m('projects', 'edit project schedule'),
   [`POST ${V}/projects/:projectId/schedule/baselines`]: m('projects', 'freeze schedule baseline'),
   [`POST ${V}/projects/:projectId/schedule/recalculate`]: m('projects', 'recalculate project schedule'),
+  [`GET ${V}/projects/:projectId/schedule/calendar`]: m('projects', 'view project schedule'),
+  [`PUT ${V}/projects/:projectId/schedule/calendar`]: m('projects', 'edit project schedule'),
+  [`POST ${V}/projects/:projectId/schedule/wizard`]: m('projects', 'edit project schedule'),
+  [`GET ${V}/projects/:projectId/schedule/resources`]: m('projects', 'view project schedule'),
+  [`GET ${V}/projects/:projectId/schedule/activities/:activityId/readiness`]: m('projects', 'view project schedule'),
   [`GET ${V}/projects/:projectId/reports/progress`]: m('projects', 'view project progress reports'),
 
   // ── schedule-driven DPR & my tasks ──

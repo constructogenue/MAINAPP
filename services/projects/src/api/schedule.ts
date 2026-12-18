@@ -5,18 +5,26 @@ import { tenantOf, txOf } from '@cog/service-kit';
 import {
   COMMERCIAL_INTERIOR_TEMPLATE,
   applyScheduleTemplate,
+  checkBoqAllocationCap,
   createScheduleActivity,
   createWbsNode,
   freezeScheduleBaseline,
+  getProjectCalendar,
   listScheduleActivities,
   listWbsNodes,
   recalculateProjectSchedule,
+  upsertProjectCalendar,
 } from '../application/schedule.js';
+import {
+  checkEmployeeResourceConflicts,
+  evaluateActivityReadiness,
+  generateProposedSchedule,
+} from '../application/schedule-wizard.js';
 import { workingDaysBetween } from '../domain/cpm.js';
 
 const wbsSchema = z.object({
   parentId: z.string().uuid().nullable().optional(),
-  nodeType: z.enum(['project', 'phase', 'floor', 'zone', 'work_package']),
+  nodeType: z.enum(['project', 'phase', 'floor', 'zone', 'room', 'trade', 'work_package', 'subactivity']),
   code: z.string().min(1).max(32),
   name: z.string().min(1).max(160),
   floorLabel: z.string().max(64).optional(),
@@ -235,7 +243,7 @@ export function scheduleRoutes(): Hono {
     await tx.query(
       `INSERT INTO projects.activity_dependencies (tenant_id, id, project_id, predecessor_id, successor_id, dep_type, lag_days)
        VALUES ($1, $2, $3, $4, $5, $6, $7)
-       ON CONFLICT (project_id, predecessor_id, successor_id)
+       ON CONFLICT (tenant_id, predecessor_id, successor_id)
        DO UPDATE SET dep_type = EXCLUDED.dep_type, lag_days = EXCLUDED.lag_days`,
       [ctx.tenantId, id, projectId, parsed.predecessorId, parsed.successorId, parsed.depType, parsed.lagDays],
     );
@@ -264,6 +272,35 @@ export function scheduleRoutes(): Hono {
 
   app.post('/:projectId/schedule/recalculate', async (c) => {
     const res = await recalculateProjectSchedule(txOf(c), c.req.param('projectId'));
+    return c.json(res);
+  });
+
+  app.get('/:projectId/schedule/calendar', async (c) => {
+    const cal = await getProjectCalendar(txOf(c), c.req.param('projectId'));
+    return c.json(cal);
+  });
+
+  app.put('/:projectId/schedule/calendar', async (c) => {
+    const body = await c.req.json();
+    const cal = await upsertProjectCalendar(txOf(c), tenantOf(c), c.req.param('projectId'), body);
+    const recalc = await recalculateProjectSchedule(txOf(c), c.req.param('projectId'));
+    return c.json({ calendar: cal, recalc });
+  });
+
+  app.post('/:projectId/schedule/wizard', async (c) => {
+    const body = await c.req.json();
+    const res = await generateProposedSchedule(txOf(c), tenantOf(c), c.req.param('projectId'), body);
+    return c.json(res, 201);
+  });
+
+  app.get('/:projectId/schedule/resources', async (c) => {
+    const res = await checkEmployeeResourceConflicts(txOf(c), c.req.param('projectId'));
+    return c.json(res);
+  });
+
+  app.get('/:projectId/schedule/activities/:activityId/readiness', async (c) => {
+    const res = await evaluateActivityReadiness(txOf(c), c.req.param('activityId'));
+    if (!res) return c.json({ error: 'NOT_FOUND' }, 404);
     return c.json(res);
   });
 

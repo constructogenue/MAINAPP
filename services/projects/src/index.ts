@@ -450,11 +450,19 @@ export {
   listWbsNodes,
   createWbsNode,
   applyScheduleTemplate,
-  listScheduleActivities,
+  checkBoqAllocationCap,
   createScheduleActivity,
   freezeScheduleBaseline,
+  getProjectCalendar,
+  listScheduleActivities,
   recalculateProjectSchedule,
+  upsertProjectCalendar,
 } from './application/schedule.js';
+export {
+  checkEmployeeResourceConflicts,
+  evaluateActivityReadiness,
+  generateProposedSchedule,
+} from './application/schedule-wizard.js';
 export { addWorkingDays, workingDaysBetween, computeCpm } from './domain/cpm.js';
 export { commandCentreRoutes } from './api/command-centre.js';
 export { getCommandCentreOverview, generateProjectReport } from './application/command-centre.js';

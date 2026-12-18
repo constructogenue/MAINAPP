@@ -1,5 +1,6 @@
 import { paise, ratio, mulRatio, roundToPaise, shareBasisPoints, toRupeeString } from '@cog/money';
 import type { TxLike } from './boq-writes.js';
+import { workingDaysBetween } from '../domain/cpm.js';
 
 export type HealthStatus = 'on_track' | 'at_risk' | 'delayed' | 'ahead' | 'not_started';
 
@@ -286,8 +287,11 @@ export async function generateProjectReport(
     employee_name: string;
     planned_start: string;
     planned_finish: string;
+    planned_duration_days: number;
     forecast_finish: string;
-    planned_progress_bp: number;
+    planned_qty_micros: string;
+    hist_approved_micros: string;
+    period_approved_micros: string;
     actual_progress_bp: number;
     weightage_bp: number;
     delay_days: number;
@@ -296,14 +300,27 @@ export async function generateProjectReport(
   }>(
     `SELECT a.id, a.activity_code, a.name, a.department_name,
             COALESCE(e.full_name, 'Unassigned') AS employee_name,
-            a.planned_start::text, a.planned_finish::text, a.forecast_finish::text,
-            a.planned_progress_bp, a.actual_progress_bp, a.weightage_bp,
+            a.planned_start::text, a.planned_finish::text, a.planned_duration_days, a.forecast_finish::text,
+            a.planned_qty_micros::text,
+            COALESCE((
+              SELECT SUM(de.actual_daily_micros)
+                FROM siteops.dpr_entries de
+                JOIN siteops.dpr_submissions ds ON ds.tenant_id = de.tenant_id AND ds.id = de.submission_id
+               WHERE de.activity_id = a.id AND ds.status = 'approved' AND ds.reporting_date <= $3::date
+            ), 0)::text AS hist_approved_micros,
+            COALESCE((
+              SELECT SUM(de.actual_daily_micros)
+                FROM siteops.dpr_entries de
+                JOIN siteops.dpr_submissions ds ON ds.tenant_id = de.tenant_id AND ds.id = de.submission_id
+               WHERE de.activity_id = a.id AND ds.status = 'approved' AND ds.reporting_date BETWEEN $2::date AND $3::date
+            ), 0)::text AS period_approved_micros,
+            a.actual_progress_bp, a.weightage_bp,
             a.delay_days, a.delay_reason, a.status
        FROM projects.schedule_activities a
        LEFT JOIN hrms.employees e ON e.tenant_id = a.tenant_id AND e.id = a.primary_employee_id
       WHERE a.project_id = $1
       ORDER BY a.planned_start ASC, a.activity_code ASC`,
-    [input.projectId],
+    [input.projectId, input.fromDate, input.toDate],
   );
 
   const manpowerRows = await tx.query<{ total_manpower: number; dpr_days: number }>(
@@ -317,14 +334,30 @@ export async function generateProjectReport(
     [input.projectId, input.fromDate, input.toDate],
   );
 
+  // Historical planned & actual progress as of input.toDate (immune to later DPR approvals)
   const planVsActual = activities.map((a) => {
-    const plannedPct = Math.round(a.planned_progress_bp / 100);
-    const actualPct = Math.round(a.actual_progress_bp / 100);
+    let histPlannedBp = 0;
+    if (input.toDate >= a.planned_finish) histPlannedBp = 10000;
+    else if (input.toDate > a.planned_start) {
+      const totalD = Math.max(1, a.planned_duration_days);
+      const elapsedD = workingDaysBetween(a.planned_start, input.toDate) + 1;
+      histPlannedBp = Math.min(10000, shareBasisPoints(paise(BigInt(elapsedD)), paise(BigInt(totalD))));
+    }
+
+    const plannedQty = BigInt(a.planned_qty_micros || '0');
+    const histQty = BigInt(a.hist_approved_micros || '0');
+    const periodQty = BigInt(a.period_approved_micros || '0');
+    const histActualBp = plannedQty > 0n
+      ? Math.min(10000, shareBasisPoints(paise(histQty), paise(plannedQty)))
+      : a.actual_progress_bp;
+
+    const plannedPct = Math.round(histPlannedBp / 100);
+    const actualPct = Math.round(histActualBp / 100);
     const variancePp = actualPct - plannedPct;
     const labelStatus =
-      a.actual_progress_bp >= 10000
+      histActualBp >= 10000
         ? 'Completed'
-        : a.delay_days > 0
+        : variancePp < 0 && input.toDate > a.planned_finish
           ? 'Delayed'
           : variancePp > 0
             ? 'Ahead'
@@ -334,6 +367,8 @@ export async function generateProjectReport(
       activity: a.name,
       plannedProgressPct: plannedPct,
       actualProgressPct: actualPct,
+      periodQtyMicros: periodQty.toString(),
+      cumulativeQtyMicros: histQty.toString(),
       variancePp,
       delayDays: a.delay_days,
       status: labelStatus,

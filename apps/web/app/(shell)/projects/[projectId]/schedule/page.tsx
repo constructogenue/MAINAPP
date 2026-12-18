@@ -1,30 +1,57 @@
 'use client';
 
 import { use, useCallback, useEffect, useState } from 'react';
-import { formatBasisPoints } from '@cog/money';
+import { formatBasisPoints, parseWholeNumber } from '@cog/money';
 
 interface Activity {
   id: string;
   activityCode: string;
   name: string;
+  floorLocation?: string;
+  tradeName?: string;
+  departmentName?: string;
   isMilestone: boolean;
   primaryEmployeeId: string | null;
   primaryEmployeeName: string;
+  baselineStart?: string | null;
+  baselineFinish?: string | null;
   plannedStart: string;
   plannedFinish: string;
+  forecastStart?: string;
   forecastFinish: string;
+  latestOrderDate?: string | null;
   actualProgressBp: number;
+  plannedProgressBp?: number;
   isCritical: boolean;
+  isReady?: boolean;
   totalFloatDays: number;
+  freeFloatDays?: number;
+  delayDays?: number;
   status: string;
+}
+
+interface ResourceConflicts {
+  leaveConflicts: Array<{ activityCode: string; activityName: string; employeeName: string; leaveFrom: string; leaveTo: string }>;
+  unassignedCritical: Array<{ activityCode: string; activityName: string }>;
+  overloaded: Array<{ employeeName: string; activeActivities: number; projectCodes: string[] }>;
 }
 
 export default function ProjectSchedulePage({ params }: { params: Promise<{ projectId: string }> }) {
   const { projectId } = use(params);
-  const [view, setView] = useState<'gantt' | 'table' | 'kanban' | 'milestones' | 'critical' | 'allocation'>('gantt');
+  const [view, setView] = useState<'gantt' | 'table' | 'kanban' | 'lookahead' | 'baseline' | 'milestones' | 'critical' | 'allocation'>('gantt');
   const [activities, setActivities] = useState<Activity[]>([]);
   const [baselines, setBaselines] = useState<Array<{ id: string; baselineNo: number; name: string }>>([]);
   const [employees, setEmployees] = useState<Array<{ id: string; fullName: string }>>([]);
+  const [conflicts, setConflicts] = useState<ResourceConflicts>({ leaveConflicts: [], unassignedCritical: [], overloaded: [] });
+  const [selectedAct, setSelectedAct] = useState<Activity | null>(null);
+  const [wizardOpen, setWizardOpen] = useState(false);
+  const [wizType, setWizType] = useState('corporate_office');
+  const [wizArea, setWizArea] = useState('20000');
+  const [wizFloors, setWizFloors] = useState('2');
+  const [wizMob, setWizMob] = useState(() => new Date().toISOString().slice(0, 10));
+  const [wizHandover, setWizHandover] = useState(() => new Date(Date.now() + 60 * 86400 * 1000).toISOString().slice(0, 10));
+  const [predId, setPredId] = useState('');
+  const [depType, setDepType] = useState<'FS' | 'SS' | 'FF' | 'SF'>('FS');
   const [loading, setLoading] = useState(true);
   const [msg, setMsg] = useState('');
 
@@ -36,13 +63,19 @@ export default function ProjectSchedulePage({ params }: { params: Promise<{ proj
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [sched, emps] = await Promise.all([
+      const [sched, emps, resConflicts] = await Promise.all([
         fetch(`/api/erp/projects/${projectId}/schedule`).then((r) => r.json()),
         fetch('/api/erp/hrms/employees').then((r) => r.json()),
+        fetch(`/api/erp/projects/${projectId}/schedule/resources`).then((r) => r.json()).catch(() => ({ leaveConflicts: [], unassignedCritical: [], overloaded: [] })),
       ]);
       setActivities(sched.activities ?? []);
       setBaselines(sched.baselines ?? []);
       setEmployees(emps.items ?? []);
+      setConflicts({
+        leaveConflicts: resConflicts.leaveConflicts ?? [],
+        unassignedCritical: resConflicts.unassignedCritical ?? [],
+        overloaded: resConflicts.overloaded ?? [],
+      });
     } finally {
       setLoading(false);
     }
@@ -104,12 +137,57 @@ export default function ProjectSchedulePage({ params }: { params: Promise<{ proj
     }
   }
 
+  async function runWizard(e: React.FormEvent) {
+    e.preventDefault();
+    const res = await fetch(`/api/erp/projects/${projectId}/schedule/wizard`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        projectType: wizType,
+        areaSqft: parseWholeNumber(wizArea || '5000', 'Area'),
+        floorsCount: parseWholeNumber(wizFloors || '1', 'Floors'),
+        mobilizationDate: wizMob,
+        contractualHandoverDate: wizHandover || null,
+        replaceExistingDraft: activities.length === 0,
+      }),
+    });
+    const out = await res.json();
+    if (res.ok) {
+      setMsg(`Wizard generated ${out.activityCount} activities (${out.dependencyCount} dependencies). Forecast handover: ${out.forecastHandoverDate ?? '—'}. ${out.disclaimer ?? ''}`);
+      setWizardOpen(false);
+      await load();
+    } else {
+      setMsg(out.error || 'Wizard failed');
+    }
+  }
+
+  async function addDependency(successorId: string) {
+    if (!predId) return;
+    const res = await fetch(`/api/erp/projects/${projectId}/schedule/dependencies`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ predecessorId: predId, successorId, depType, lagDays: 0 }),
+    });
+    const out = await res.json();
+    if (!res.ok) {
+      setMsg(`Dependency rejected: ${out.error || 'Invalid dependency'}`);
+      return;
+    }
+    setMsg('Dependency linked and CPM recalculated.');
+    setPredId('');
+    await load();
+  }
+
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const threeWeeksIso = new Date(Date.now() + 21 * 86400 * 1000).toISOString().slice(0, 10);
   const filtered =
     view === 'milestones'
       ? activities.filter((a) => a.isMilestone)
       : view === 'critical'
         ? activities.filter((a) => a.isCritical)
-        : activities;
+        : view === 'lookahead'
+          ? activities.filter((a) => a.status !== 'completed' && a.plannedStart <= threeWeeksIso && (a.forecastFinish || a.plannedFinish) >= todayIso)
+          : activities;
 
   let minTs = Date.now();
   let maxTs = minTs + 86400000;
@@ -135,9 +213,12 @@ export default function ProjectSchedulePage({ params }: { params: Promise<{ proj
           </p>
         </div>
         <div className="erp-actions">
+          <button onClick={() => setWizardOpen((v) => !v)} className="erp-btn erp-btn-primary">
+            Schedule Wizard
+          </button>
           {activities.length === 0 && (
-            <button onClick={applyTemplate} className="erp-btn erp-btn-primary">
-              Apply 21-Activity Commercial Template
+            <button onClick={applyTemplate} className="erp-btn">
+              Apply 21-Activity Template
             </button>
           )}
           <button onClick={recalculate} className="erp-btn">Recalculate CPM</button>
@@ -152,6 +233,38 @@ export default function ProjectSchedulePage({ params }: { params: Promise<{ proj
       </div>
 
       {msg && <div className="erp-notice">{msg}</div>}
+
+      {wizardOpen && (
+        <form onSubmit={runWizard} className="erp-card" style={{ marginBottom: 16 }}>
+          <div className="erp-card-body">
+            <strong>Intelligent Commercial Interior Schedule Wizard</strong>
+            <div className="erp-sub" style={{ marginBottom: 10 }}>
+              Generates BOQ-linked WBS, floor/zone sequencing, MEP clearances &amp; resource-based durations (indicative estimates until baseline freeze).
+            </div>
+            <div className="erp-inline-form">
+              <select className="erp-input" value={wizType} onChange={(e) => setWizType(e.target.value)}>
+                <option value="corporate_office">Corporate Office</option>
+                <option value="coworking">Coworking Space</option>
+                <option value="retail">Retail Store</option>
+                <option value="restaurant">Restaurant / F&amp;B</option>
+                <option value="hospitality">Hospitality Interior</option>
+                <option value="institutional">Institutional</option>
+              </select>
+              <input className="erp-input" type="number" min="100" value={wizArea} onChange={(e) => setWizArea(e.target.value)} placeholder="Area (sqft)" />
+              <input className="erp-input" type="number" min="1" max="20" value={wizFloors} onChange={(e) => setWizFloors(e.target.value)} placeholder="Floors" />
+              <input className="erp-input" type="date" value={wizMob} onChange={(e) => setWizMob(e.target.value)} title="Mobilization Date" />
+              <input className="erp-input" type="date" value={wizHandover} onChange={(e) => setWizHandover(e.target.value)} title="Contractual Handover" />
+              <button type="submit" className="erp-btn erp-btn-primary">Generate Schedule</button>
+            </div>
+          </div>
+        </form>
+      )}
+
+      {(conflicts.leaveConflicts.length > 0 || conflicts.unassignedCritical.length > 0) && (
+        <div className="erp-notice" style={{ borderColor: '#b91c1c', color: '#991b1b' }}>
+          Resource alerts: {conflicts.leaveConflicts.length} HRMS leave conflict(s), {conflicts.unassignedCritical.length} unassigned critical activit(ies), {conflicts.overloaded.length} overloaded assignee(s).
+        </div>
+      )}
 
       <div className="erp-kpis">
         <div className="erp-kpi">
@@ -173,9 +286,9 @@ export default function ProjectSchedulePage({ params }: { params: Promise<{ proj
       </div>
 
       <div className="erp-tabs">
-        {(['gantt', 'table', 'kanban', 'milestones', 'critical', 'allocation'] as const).map((v) => (
+        {(['gantt', 'table', 'lookahead', 'baseline', 'kanban', 'milestones', 'critical', 'allocation'] as const).map((v) => (
           <button key={v} onClick={() => setView(v)} className={`erp-tab ${view === v ? 'active' : ''}`}>
-            {v === 'critical' ? 'Critical Path' : v}
+            {v === 'critical' ? 'Critical Path' : v === 'lookahead' ? '3-Week Look-Ahead' : v === 'baseline' ? 'Baseline Comparison' : v}
           </button>
         ))}
       </div>
@@ -231,6 +344,35 @@ export default function ProjectSchedulePage({ params }: { params: Promise<{ proj
             )}
           </div>
         </div>
+      ) : view === 'baseline' ? (
+        <div className="erp-card">
+          <div className="erp-table-wrap">
+            <table className="erp-table">
+              <thead>
+                <tr>
+                  <th>Code</th>
+                  <th>Activity</th>
+                  <th>Baseline Dates</th>
+                  <th>Current Planned</th>
+                  <th>Forecast Finish</th>
+                  <th>Delay</th>
+                </tr>
+              </thead>
+              <tbody>
+                {activities.map((a) => (
+                  <tr key={a.id}>
+                    <td className="erp-mono">{a.activityCode}</td>
+                    <td><strong>{a.name}</strong></td>
+                    <td className="erp-mono">{a.baselineStart ? `${a.baselineStart} → ${a.baselineFinish}` : 'Not frozen'}</td>
+                    <td className="erp-mono">{a.plannedStart} → {a.plannedFinish}</td>
+                    <td className="erp-mono">{a.forecastFinish}</td>
+                    <td>{a.delayDays ?? 0}d</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
       ) : (
         <div className="erp-card">
           <div className="erp-table-wrap">
@@ -242,7 +384,8 @@ export default function ProjectSchedulePage({ params }: { params: Promise<{ proj
                   <th>Owner</th>
                   <th>Planned</th>
                   <th>Forecast</th>
-                  <th>Float</th>
+                  <th>Float (TF / FF)</th>
+                  <th>Order By</th>
                   <th>Progress</th>
                 </tr>
               </thead>
@@ -251,7 +394,11 @@ export default function ProjectSchedulePage({ params }: { params: Promise<{ proj
                   <tr key={a.id}>
                     <td className="erp-mono">{a.activityCode}</td>
                     <td>
-                      <strong>{a.name}</strong> {a.isCritical && <span className="erp-badge erp-badge-red">Critical</span>}
+                      <button type="button" onClick={() => setSelectedAct(a)} style={{ background: 'none', border: 0, padding: 0, textAlign: 'left', cursor: 'pointer', color: 'inherit' }}>
+                        <strong>{a.name}</strong>
+                      </button>{' '}
+                      {a.isCritical && <span className="erp-badge erp-badge-red">Critical</span>}
+                      {a.isReady && <span className="erp-badge erp-badge-green" style={{ marginLeft: 4 }}>Ready</span>}
                     </td>
                     <td>
                       <select value={a.primaryEmployeeId ?? ''} onChange={(e) => assignEmployee(a.id, e.target.value)} className="erp-select" style={{ width: '160px' }}>
@@ -265,12 +412,44 @@ export default function ProjectSchedulePage({ params }: { params: Promise<{ proj
                     </td>
                     <td className="erp-mono">{a.plannedStart} → {a.plannedFinish}</td>
                     <td className="erp-mono">{a.forecastFinish}</td>
-                    <td>{a.totalFloatDays}d</td>
+                    <td className="erp-mono">{a.totalFloatDays}d / {a.freeFloatDays ?? 0}d</td>
+                    <td className="erp-mono">{a.latestOrderDate ?? '—'}</td>
                     <td>{formatBasisPoints(a.actualProgressBp)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
+          </div>
+        </div>
+      )}
+
+      {selectedAct && (
+        <div className="erp-card" style={{ marginBottom: 16 }}>
+          <div className="erp-card-head" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span>Activity Detail: [{selectedAct.activityCode}] {selectedAct.name}</span>
+            <button type="button" onClick={() => setSelectedAct(null)} className="erp-btn">Close</button>
+          </div>
+          <div className="erp-card-body">
+            <div className="erp-sub" style={{ marginBottom: 10 }}>
+              Floor: {selectedAct.floorLocation || 'General'} · Trade: {selectedAct.tradeName || 'General'} · Status: {selectedAct.status} · Latest Order Date: {selectedAct.latestOrderDate || 'N/A'}
+            </div>
+            <div className="erp-inline-form">
+              <select className="erp-input" value={predId} onChange={(e) => setPredId(e.target.value)}>
+                <option value="">Link Predecessor Activity...</option>
+                {activities.filter((x) => x.id !== selectedAct.id).map((x) => (
+                  <option key={x.id} value={x.id}>[{x.activityCode}] {x.name}</option>
+                ))}
+              </select>
+              <select className="erp-input" value={depType} onChange={(e) => setDepType(e.target.value as 'FS' | 'SS' | 'FF' | 'SF')}>
+                <option value="FS">FS (Finish-to-Start)</option>
+                <option value="SS">SS (Start-to-Start)</option>
+                <option value="FF">FF (Finish-to-Finish)</option>
+                <option value="SF">SF (Start-to-Finish)</option>
+              </select>
+              <button type="button" onClick={() => addDependency(selectedAct.id)} className="erp-btn erp-btn-primary">
+                Add Dependency
+              </button>
+            </div>
           </div>
         </div>
       )}

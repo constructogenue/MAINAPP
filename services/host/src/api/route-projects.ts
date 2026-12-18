@@ -558,6 +558,11 @@ export const ROUTE_PROJECTS: Readonly<Record<string, ProjectShape>> = {
   [`DELETE ${V}/projects/:projectId/schedule/dependencies/:depId`]: PATH,
   [`POST ${V}/projects/:projectId/schedule/baselines`]: PATH,
   [`POST ${V}/projects/:projectId/schedule/recalculate`]: PATH,
+  [`GET ${V}/projects/:projectId/schedule/calendar`]: PATH,
+  [`PUT ${V}/projects/:projectId/schedule/calendar`]: PATH,
+  [`POST ${V}/projects/:projectId/schedule/wizard`]: PATH,
+  [`GET ${V}/projects/:projectId/schedule/resources`]: PATH,
+  [`GET ${V}/projects/:projectId/schedule/activities/:activityId/readiness`]: PATH,
   [`GET ${V}/projects/:projectId/reports/progress`]: PATH,
 
   // ── schedule-driven DPR & my tasks ──

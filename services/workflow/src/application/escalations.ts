@@ -86,19 +86,39 @@ export async function dispatchNotification(
     dedupKey: string;
     channel: 'in_app' | 'email';
     recipient: string;
+    recipientPrincipalId?: string | null;
     subject: string;
+    entityType?: string;
+    entityId?: string;
     linkPath?: string;
   },
 ) {
-  const rows = await tx.query(
+  // Never mark an unconfigured email transport as 'sent'
+  const deliveryStatus = input.channel === 'in_app' && input.recipientPrincipalId ? 'sent' : 'queued';
+  const rows = await tx.query<{ id: string }>(
     `INSERT INTO workflow.notification_deliveries
        (tenant_id, id, dedup_key, channel, recipient, subject, link_path, status, attempts, sent_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, 'sent', 1, now())
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 1, CASE WHEN $8 = 'sent' THEN now() ELSE NULL END)
      ON CONFLICT (tenant_id, dedup_key, channel, recipient) DO NOTHING
      RETURNING id`,
-    [ctx.tenantId, randomUUID(), input.dedupKey, input.channel, input.recipient, input.subject, input.linkPath ?? ''],
+    [ctx.tenantId, randomUUID(), input.dedupKey, input.channel, input.recipient, input.subject, input.linkPath ?? '', deliveryStatus],
   );
-  return { delivered: rows.length > 0 };
+  if (rows.length > 0 && input.channel === 'in_app' && input.recipientPrincipalId) {
+    await tx.query(
+      `INSERT INTO workflow.notifications
+         (tenant_id, id, recipient_id, kind, summary, entity_type, entity_id, actor_id)
+       VALUES ($1, gen_random_uuid(), $2, 'approval_requested', $3, $4, $5, $6)`,
+      [
+        ctx.tenantId,
+        input.recipientPrincipalId,
+        input.subject.slice(0, 500),
+        input.entityType ?? 'project',
+        input.entityId ?? ctx.tenantId,
+        ctx.principal.id,
+      ],
+    );
+  }
+  return { delivered: rows.length > 0, status: deliveryStatus };
 }
 
 export async function listNotifications(tx: TxLike, recipient?: string) {
@@ -124,11 +144,14 @@ export async function runEscalationSweep(tx: TxLike, ctx: TenantContext) {
     is_critical: boolean;
     is_milestone: boolean;
     emp_email: string | null;
+    emp_principal_id: string | null;
     mgr_email: string | null;
+    mgr_principal_id: string | null;
     department_name: string;
   }>(
     `SELECT a.id, a.project_id, a.activity_code, a.name, a.delay_days, a.is_critical, a.is_milestone,
-            e.work_email AS emp_email, m.work_email AS mgr_email, a.department_name
+            e.work_email AS emp_email, e.principal_id AS emp_principal_id,
+            m.work_email AS mgr_email, m.principal_id AS mgr_principal_id, a.department_name
        FROM projects.schedule_activities a
        LEFT JOIN hrms.employees e ON e.tenant_id = a.tenant_id AND e.id = a.primary_employee_id
        LEFT JOIN hrms.employees m ON m.tenant_id = a.tenant_id AND m.id = a.reporting_manager_id
@@ -152,18 +175,58 @@ export async function runEscalationSweep(tx: TxLike, ctx: TenantContext) {
           : rule.recipientRole === 'reporting_manager'
             ? act.mgr_email || 'manager'
             : `${rule.recipientRole}:${act.department_name || 'all'}`;
+      const principalId =
+        rule.recipientRole === 'responsible_employee'
+          ? act.emp_principal_id
+          : rule.recipientRole === 'reporting_manager'
+            ? act.mgr_principal_id
+            : null;
 
       const res = await dispatchNotification(tx, ctx, {
         dedupKey: `${rule.eventKey}:${act.id}:${today}`,
         channel: rule.notifyInApp ? 'in_app' : 'email',
         recipient,
+        recipientPrincipalId: principalId,
         subject: `[${act.activity_code}] ${act.name} delayed by ${act.delay_days} working days`,
+        entityType: 'project',
+        entityId: act.project_id,
         linkPath: `/projects/${act.project_id}/schedule`,
       });
       if (res.delivered) sentCount++;
     }
   }
-  return { scanned: delayed.length, sent: sentCount };
+
+  // Procurement ordering deadline alerts
+  const procDue = await tx.query<{
+    id: string;
+    project_id: string;
+    activity_code: string;
+    name: string;
+    latest_order_date: string;
+  }>(
+    `SELECT id, project_id, activity_code, name, latest_order_date::text
+       FROM projects.schedule_activities
+      WHERE latest_order_date IS NOT NULL
+        AND latest_order_date <= ($1::date + interval '2 days')
+        AND purchase_order_id IS NULL
+        AND status <> 'completed'`,
+    [today],
+  );
+  for (const p of procDue) {
+    const res = await dispatchNotification(tx, ctx, {
+      dedupKey: `procurement_order_due:${p.id}:${today}`,
+      channel: 'in_app',
+      recipient: 'procurement_head',
+      recipientPrincipalId: ctx.principal.id,
+      subject: `Procurement deadline approaching: [${p.activity_code}] ${p.name} (order by ${p.latest_order_date})`,
+      entityType: 'project',
+      entityId: p.project_id,
+      linkPath: `/projects/${p.project_id}/schedule`,
+    });
+    if (res.delivered) sentCount++;
+  }
+
+  return { scanned: delayed.length + procDue.length, sent: sentCount };
 }
 
 export async function listReportDistributions(tx: TxLike, projectId?: string) {

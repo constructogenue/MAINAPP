@@ -357,6 +357,8 @@ export const AUDITED: Readonly<Record<string, Audited | Exempt>> = {
   [`DELETE ${V}/projects/:projectId/schedule/dependencies/:depId`]: audited('schedule_dependency', 'deleted', P('depId'), row('projects.schedule_dependencies')),
   [`POST ${V}/projects/:projectId/schedule/baselines`]: audited('schedule_baseline', 'created', A(), row('projects.schedule_baselines')),
   [`POST ${V}/projects/:projectId/schedule/recalculate`]: exempt('recalculates CPM schedule dates in place'),
+  [`PUT ${V}/projects/:projectId/schedule/calendar`]: exempt('updates project working calendar and holidays'),
+  [`POST ${V}/projects/:projectId/schedule/wizard`]: exempt('generates proposed BOQ-driven project schedule'),
   [`DELETE ${V}/projects/:projectId`]: audited('project', 'deleted', P('projectId'), row('projects.projects')),
   [`POST ${V}/clients`]: audited('client', 'created', A(), row('projects.clients')),
   [`PATCH ${V}/clients/:clientId`]: audited('client', 'edited', P('clientId'), row('projects.clients')),

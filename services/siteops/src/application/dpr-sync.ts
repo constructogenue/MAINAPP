@@ -399,8 +399,8 @@ export async function reviewDprSubmission(
   reason: string,
   onScheduleSync?: ScheduleSyncHook,
 ) {
-  const rows = await tx.query<{ id: string; project_id: string; status: string }>(
-    `SELECT id, project_id, status FROM siteops.dpr_submissions WHERE id = $1 FOR UPDATE`,
+  const rows = await tx.query<{ id: string; project_id: string; employee_id: string; status: string }>(
+    `SELECT id, project_id, employee_id, status FROM siteops.dpr_submissions WHERE id = $1 FOR UPDATE`,
     [submissionId],
   );
   if (rows.length === 0) return null;
@@ -410,6 +410,17 @@ export async function reviewDprSubmission(
   // Idempotent: repeated approve/reject/reverse returns without double-counting
   if (sub.status === targetStatus) {
     return { id: sub.id, status: sub.status, idempotent: true };
+  }
+
+  // Maker-checker: prevent self-approval of DPR submissions
+  if (action === 'approve') {
+    const empRows = await tx.query<{ principal_id: string | null }>(
+      `SELECT principal_id FROM hrms.employees WHERE id = $1`,
+      [sub.employee_id],
+    );
+    if (empRows[0]?.principal_id && empRows[0].principal_id === ctx.principal.id) {
+      throw new Error('DPR_SELF_APPROVAL_FORBIDDEN: Employees cannot approve their own DPR submission.');
+    }
   }
 
   await tx.query(
