@@ -128,8 +128,7 @@ export async function recordReceipt(invoiceId: string, _previous: ActionState, f
   });
   if (result.kind !== 'ok') return refused(result);
 
-  revalidatePath('/money/client-billing');
-  revalidatePath(`/projects/${result.data.projectId}/client-billing`);
+  revalidateCommercialPaths(result.data.projectId);
   return succeeded(`Recorded against ${result.data.number}.`);
 }
 
@@ -143,8 +142,7 @@ export async function cancelInvoice(invoiceId: string, _previous: ActionState, f
   });
   if (result.kind !== 'ok') return refused(result);
 
-  revalidatePath('/money/client-billing');
-  revalidatePath(`/projects/${result.data.projectId}/client-billing`);
+  revalidateCommercialPaths(result.data.projectId);
   revalidatePath(`/projects/${result.data.projectId}/milestones`);
   revalidatePath(`/projects/${result.data.projectId}/change-orders`);
   return succeeded(`${result.data.number} is cancelled. Its number is not issued again.`);
@@ -166,8 +164,7 @@ export async function sendClientDoc(invoiceId: string, _previous: ActionState, f
   });
   if (result.kind !== 'ok') return refused(result);
 
-  revalidatePath('/money/client-billing');
-  revalidatePath(`/projects/${result.data.invoice.projectId}/client-billing`);
+  revalidateCommercialPaths(result.data.invoice.projectId);
   return succeeded(
     result.data.dispatched
       ? `Sent ${result.data.invoice.number} to ${recipientEmail} via ${result.data.channel}.`

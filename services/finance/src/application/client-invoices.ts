@@ -404,6 +404,7 @@ export async function recordClientReceipt(
   await tx.query(`SELECT id FROM finance.client_invoices WHERE id = $1 FOR UPDATE`, [invoiceId]);
   const invoice = await getClientInvoice(tx, invoiceId);
   if (invoice.state === 'cancelled') throw new TaxInvoiceRefused('This invoice is cancelled.');
+  if (invoice.docType !== 'tax_invoice') throw new TaxInvoiceRefused('Receipts can only be recorded against a tax invoice.');
   const amount = fromWire(input.amountWire);
   const tdsDeducted = fromWire(input.tdsDeductedWire ?? '0');
   if (compare(amount, ZERO) < 0 || compare(tdsDeducted, ZERO) < 0) throw new TaxInvoiceRefused('A receipt cannot be for less than nothing.');
@@ -586,17 +587,18 @@ export async function receivablesSummary(
 
 export async function allocateCommercialDocNumber(
   tx: TxLike,
+  tenantId: string,
   docType: 'quote' | 'proforma',
   dateStr: string,
 ): Promise<string> {
   const prefix = docType === 'quote' ? 'QT' : 'PI';
   const year = dateStr.slice(0, 4) || String(new Date().getFullYear());
-  await tx.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [`commercial_doc_${docType}_${year}`]);
+  await tx.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [`commercial_doc_${tenantId}_${docType}_${year}`]);
   const rows = await tx.query<{ max_seq: number }>(
     `SELECT COALESCE(MAX(NULLIF(substring(number from '[0-9]+$'), '')::int), 0)::int AS max_seq
        FROM finance.client_invoices
-      WHERE doc_type = $1`,
-    [docType],
+      WHERE tenant_id = $1 AND doc_type = $2 AND number LIKE $3`,
+    [tenantId, docType, `${prefix}/${year}/%`],
   );
   const seq = (rows[0]?.max_seq ?? 0) + 1;
   return `${prefix}/${year}/${String(seq).padStart(4, '0')}`;
@@ -607,13 +609,19 @@ export async function recordClientDocumentSend(
   invoiceId: string,
   recipientEmail: string,
 ): Promise<{ invoice: ClientInvoice; totalInr: string }> {
+  const existing = await tx.query<{ state: string }>(
+    `SELECT state FROM finance.client_invoices WHERE id = $1 FOR UPDATE`,
+    [invoiceId],
+  );
+  if (existing.length === 0) throw new ClientInvoiceNotFound('No such client document.');
+  if (existing[0]!.state !== 'issued') throw new TaxInvoiceRefused('Cancelled documents cannot be sent to clients.');
   const rows = await tx.query<{ id: string }>(
     `UPDATE finance.client_invoices
         SET sent_at = now(),
             sent_to_email = $2,
             send_count = send_count + 1,
             client_email = CASE WHEN client_email = '' THEN $2 ELSE client_email END
-      WHERE id = $1
+      WHERE id = $1 AND state = 'issued'
       RETURNING id`,
     [invoiceId, recipientEmail.trim()],
   );

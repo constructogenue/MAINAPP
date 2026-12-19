@@ -126,6 +126,13 @@ async function mayPay(c: Context): Promise<boolean> {
   return actions.includes('approve_payment');
 }
 
+async function mayClientBill(c: Context): Promise<boolean> {
+  const tx = txOf(c);
+  const roles = await loadPrincipalRoles(tx, tenantOf(c).principal.id);
+  const { modules } = await loadEntitlements(tx, roles);
+  return modules.includes('client_billing');
+}
+
 /**
  * The day in India of an instant Postgres wrote as text (`timestamptz::text`: `2026-04-13 18:30:00.123456+00`). Made ISO
  * (`T` between, `+00:00`) before it is read, since a bare space and a two-digit offset are not a form every engine takes.
@@ -466,8 +473,8 @@ export function moneyRoutes(options: { readonly draftStatutoryOutputs: boolean }
    * the number and the invoice in one savepoint.
    */
   app.post('/money/client-invoices', async (c) => {
-    // the power first: a caller without it is refused before anything about the request is checked
-    if (!(await mayPay(c))) return refuse(c, 'FORBIDDEN', 'You cannot raise invoices.');
+    // the module first: a caller without it is refused before anything about the request is checked
+    if (!(await mayClientBill(c))) return refuse(c, 'FORBIDDEN', 'You cannot raise invoices.');
     const parsed = raiseClientInvoiceInput.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) {
       return refuse(c, 'VALIDATION_FAILED', parsed.error.issues[0]?.message ?? 'That invoice was not raised.');
@@ -476,7 +483,9 @@ export function moneyRoutes(options: { readonly draftStatutoryOutputs: boolean }
     const ctx = tenantOf(c);
     const tx = txOf(c);
     const input = parsed.data;
-    const datedRefusal = documentDateRefusal('A tax invoice', input.invoiceDate);
+    const docType = input.docType ?? 'tax_invoice';
+    const docNoun = docType === 'quote' ? 'A quotation' : docType === 'proforma' ? 'A proforma invoice' : 'A tax invoice';
+    const datedRefusal = documentDateRefusal(docNoun, input.invoiceDate);
     if (datedRefusal !== null) return refuse(c, 'VALIDATION_FAILED', datedRefusal);
     const project = await projectForInvoice(tx, input.projectId);
     if (project === null) return refuse(c, 'NOT_FOUND', 'No such project.');
@@ -488,7 +497,6 @@ export function moneyRoutes(options: { readonly draftStatutoryOutputs: boolean }
     }
     await assertBillableOnProject(tx, project.id, { milestoneId: input.milestoneId, changeOrderId: input.changeOrderId });
     const profile = await getCompanyProfile(tx);
-    const docType = input.docType ?? 'tax_invoice';
     const prepared = await prepareClientInvoice(
       tx,
       {
@@ -506,7 +514,7 @@ export function moneyRoutes(options: { readonly draftStatutoryOutputs: boolean }
       const docNumber =
         docType === 'tax_invoice'
           ? (await allocateNumber(tx, ctx, 'tax_invoice', new Date(`${input.invoiceDate}T12:00:00+05:30`))).number
-          : await allocateCommercialDocNumber(tx, docType, input.invoiceDate);
+          : await allocateCommercialDocNumber(tx, ctx.tenantId, docType, input.invoiceDate);
       const invoice = await recordClientInvoice(tx, ctx, prepared, {
         docType,
         number: docNumber,
@@ -535,8 +543,8 @@ export function moneyRoutes(options: { readonly draftStatutoryOutputs: boolean }
   });
 
   app.post('/money/client-invoices/:invoiceId/receipts', async (c) => {
-    // the power first: a caller without it is refused before anything about the request is checked
-    if (!(await mayPay(c))) return refuse(c, 'FORBIDDEN', 'You cannot record receipts.');
+    // the module first: a caller without it is refused before anything about the request is checked
+    if (!(await mayClientBill(c))) return refuse(c, 'FORBIDDEN', 'You cannot record receipts.');
     const invoiceId = c.req.param('invoiceId');
     if (!z.uuid().safeParse(invoiceId).success) return refuse(c, 'NOT_FOUND', 'No such invoice.');
     const parsed = recordClientReceiptInput.safeParse(await c.req.json().catch(() => null));
@@ -553,8 +561,8 @@ export function moneyRoutes(options: { readonly draftStatutoryOutputs: boolean }
   });
 
   app.post('/money/client-invoices/:invoiceId/cancel', async (c) => {
-    // the power first: a caller without it is refused before anything about the request is checked
-    if (!(await mayPay(c))) return refuse(c, 'FORBIDDEN', 'You cannot cancel invoices.');
+    // the module first: a caller without it is refused before anything about the request is checked
+    if (!(await mayClientBill(c))) return refuse(c, 'FORBIDDEN', 'You cannot cancel invoices.');
     const invoiceId = c.req.param('invoiceId');
     if (!z.uuid().safeParse(invoiceId).success) return refuse(c, 'NOT_FOUND', 'No such invoice.');
     const parsed = cancelClientInvoiceInput.safeParse(await c.req.json().catch(() => null));
@@ -565,7 +573,7 @@ export function moneyRoutes(options: { readonly draftStatutoryOutputs: boolean }
   });
 
   app.post('/money/client-invoices/:invoiceId/send', async (c) => {
-    if (!(await mayPay(c))) return refuse(c, 'FORBIDDEN', 'You cannot send client billing documents.');
+    if (!(await mayClientBill(c))) return refuse(c, 'FORBIDDEN', 'You cannot send client billing documents.');
     const invoiceId = c.req.param('invoiceId');
     if (!z.uuid().safeParse(invoiceId).success) return refuse(c, 'NOT_FOUND', 'No such document.');
     const body = z
@@ -582,25 +590,34 @@ export function moneyRoutes(options: { readonly draftStatutoryOutputs: boolean }
     const { invoice: updated, totalInr } = await recordClientDocumentSend(tx, invoiceId, body.data.recipientEmail);
     const label =
       updated.docType === 'quote' ? 'Quotation' : updated.docType === 'proforma' ? 'Proforma Invoice' : 'Tax Invoice';
+    const escapeHtml = (value: string): string =>
+      value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
     const subject = body.data.subject?.trim() || `${label} ${updated.number} — ${updated.projectCode}`;
+    const safeClientName = escapeHtml(updated.clientName);
+    const safeMessage = body.data.message?.trim()
+      ? escapeHtml(body.data.message.trim()).replaceAll('\n', '<br/>')
+      : `Please find details of ${escapeHtml(label)} <strong>${escapeHtml(updated.number)}</strong> for project <strong>${escapeHtml(updated.projectCode)}</strong>.`;
+    const safeTerms = updated.paymentTerms ? escapeHtml(updated.paymentTerms).replaceAll('\n', '<br/>') : '';
+    const senderName = updated.supplier?.name || (await currentTenantName(tx));
     const htmlContent = `<div style="font-family:sans-serif;line-height:1.6">
-      <p>Dear ${updated.clientName},</p>
-      <p>${body.data.message?.trim() || `Please find details of ${label} <strong>${updated.number}</strong> for project <strong>${updated.projectCode}</strong>.`}</p>
-      <p><strong>Total Amount:</strong> ${totalInr}<br/><strong>Date:</strong> ${updated.invoiceDate}<br/><strong>Payment Expected / Valid Until:</strong> ${updated.validUntil ?? updated.expectedOn}</p>
-      ${updated.paymentTerms ? `<p><strong>Payment Terms:</strong> ${updated.paymentTerms}</p>` : ''}
-      <p>Regards,<br/>${updated.supplier?.name ?? 'Accounts Team'}</p>
+      <p>Dear ${safeClientName},</p>
+      <p>${safeMessage}</p>
+      <p><strong>Total Amount:</strong> ${escapeHtml(totalInr)}<br/><strong>Date:</strong> ${escapeHtml(updated.invoiceDate)}<br/><strong>Payment Expected / Valid Until:</strong> ${escapeHtml(updated.validUntil ?? updated.expectedOn)}</p>
+      ${safeTerms ? `<p><strong>Payment Terms:</strong> ${safeTerms}</p>` : ''}
+      <p>Regards,<br/>${escapeHtml(senderName)}</p>
     </div>`;
 
     let dispatched = false;
     let channel: 'smtp' | 'brevo' | 'recorded' = 'recorded';
     const brevoKey = process.env['BREVO_API_KEY'];
-    if (brevoKey) {
+    const smtpFrom = process.env['SMTP_FROM'];
+    if (brevoKey && smtpFrom) {
       try {
         const res = await fetch('https://api.brevo.com/v3/smtp/email', {
           method: 'POST',
           headers: { 'api-key': brevoKey, 'content-type': 'application/json' },
           body: JSON.stringify({
-            sender: { name: updated.supplier?.name ?? 'The Parallel Space', email: process.env['SMTP_FROM'] ?? 'business@theparallelspace.in' },
+            sender: { name: senderName, email: smtpFrom },
             to: [{ email: body.data.recipientEmail, name: updated.clientName }],
             subject,
             htmlContent,
@@ -618,7 +635,7 @@ export function moneyRoutes(options: { readonly draftStatutoryOutputs: boolean }
   });
 
   app.post('/money/client-invoices/:invoiceId/convert', async (c) => {
-    if (!(await mayPay(c))) return refuse(c, 'FORBIDDEN', 'You cannot convert client billing documents.');
+    if (!(await mayClientBill(c))) return refuse(c, 'FORBIDDEN', 'You cannot convert client billing documents.');
     const invoiceId = c.req.param('invoiceId');
     if (!z.uuid().safeParse(invoiceId).success) return refuse(c, 'NOT_FOUND', 'No such document.');
     const body = z
@@ -633,6 +650,7 @@ export function moneyRoutes(options: { readonly draftStatutoryOutputs: boolean }
     }
     const tx = txOf(c);
     const ctx = tenantOf(c);
+    await tx.query(`SELECT id FROM finance.client_invoices WHERE id = $1 FOR UPDATE`, [invoiceId]);
     const source = await getClientInvoice(tx, invoiceId);
     if (source.state === 'cancelled') return refuse(c, 'VALIDATION_FAILED', 'Cancelled documents cannot be converted.');
     if (source.docType === 'tax_invoice') return refuse(c, 'VALIDATION_FAILED', 'Tax invoices cannot be converted.');
@@ -671,7 +689,7 @@ export function moneyRoutes(options: { readonly draftStatutoryOutputs: boolean }
       const docNumber =
         body.data.targetType === 'tax_invoice'
           ? (await allocateNumber(tx, ctx, 'tax_invoice', new Date(`${invDate}T12:00:00+05:30`))).number
-          : await allocateCommercialDocNumber(tx, 'proforma', invDate);
+          : await allocateCommercialDocNumber(tx, ctx.tenantId, 'proforma', invDate);
       const created = await recordClientInvoice(tx, ctx, prepared, {
         docType: body.data.targetType,
         number: docNumber,
