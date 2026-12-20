@@ -115,6 +115,7 @@ export function isFault(status: number, error: unknown): boolean {
 function classify(error: unknown): ErrorCode {
   if (error instanceof ServiceError) return error.code;
   if (error instanceof TenantContextError) return 'TENANT_NOT_RESOLVED';
+  if (error instanceof Error && error.name === 'ZodError') return 'VALIDATION_FAILED';
 
   const pgCode = (error as { code?: unknown })?.code;
   if (typeof pgCode === 'string' && pgCode in PG_CODE_MAP) {

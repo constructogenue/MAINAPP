@@ -12,6 +12,9 @@ async function proxy(
     return NextResponse.json({ error: 'UNAUTHENTICATED' }, { status: 401 });
   }
 
+  if (path.length === 0 || path.some((seg) => seg === '' || seg === '.' || seg === '..' || seg.includes('/') || seg.includes('\\'))) {
+    return NextResponse.json({ error: 'INVALID_PATH' }, { status: 400 });
+  }
   const targetUrl = `${apiBaseUrl()}/api/v1/${path.join('/')}${req.nextUrl.search}`;
   const browser = await thisBrowser();
   const headers: Record<string, string> = {

@@ -387,7 +387,7 @@ export async function checkEmployeeResourceConflicts(tx: TxLike, projectId?: str
     status: string;
   }>(
     `SELECT lr.employee_id, COALESCE(e.full_name, '') AS employee_name,
-            lr.from_date::text, lr.to_date::text, lr.status
+            lr.start_date::text AS from_date, lr.end_date::text AS to_date, lr.status
        FROM hrms.leave_requests lr
        LEFT JOIN hrms.employees e ON e.tenant_id = lr.tenant_id AND e.id = lr.employee_id
       WHERE lr.status = 'approved'`,

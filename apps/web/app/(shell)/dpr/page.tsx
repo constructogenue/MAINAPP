@@ -83,31 +83,51 @@ export default function ScheduleDprPage() {
   async function handleSubmitDpr(e: React.FormEvent) {
     e.preventDefault();
     if (!projectId || !employeeId) return;
-    const entries = activities
-      .filter((a) => (qtyMap[a.id] ?? '').trim() !== '' || (mpMap[a.id] ?? 0) > 0 || (workMap[a.id] || '').trim())
-      .map((a) => ({
-        activityId: a.id,
-        actualDailyMicros: (qtyMap[a.id] ?? '').trim() !== '' ? parseQuantityToParts(qtyMap[a.id]!, 'Today Qty') : '0',
-        manpowerCount: mpMap[a.id] ?? 0,
-        workPerformed: workMap[a.id] ?? '',
-      }));
+    let entries: Array<{ activityId: string; actualDailyMicros: string; manpowerCount: number; workPerformed: string }>;
+    try {
+      entries = activities
+        .filter((a) => (qtyMap[a.id] ?? '').trim() !== '' || (mpMap[a.id] ?? 0) > 0 || (workMap[a.id] || '').trim())
+        .map((a) => {
+          const rawQty = (qtyMap[a.id] ?? '').trim();
+          const micros =
+            rawQty !== ''
+              ? (() => {
+                  const parts = parseQuantityToParts(rawQty, 'Today Qty');
+                  return (BigInt(parts.quantityWhole) * 1_000_000n + BigInt(parts.quantityMillionths)).toString();
+                })()
+              : '0';
+          return {
+            activityId: a.id,
+            actualDailyMicros: micros,
+            manpowerCount: mpMap[a.id] ?? 0,
+            workPerformed: workMap[a.id] ?? '',
+          };
+        });
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : 'Enter a valid quantity.');
+      return;
+    }
 
     if (entries.length === 0) {
       setMsg('Enter quantity, manpower, or work performed for at least one activity.');
       return;
     }
 
-    const res = await fetch('/api/erp/siteops/dpr-submissions', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ projectId, reportingDate, employeeId, submit: true, nextDayPlan, entries }),
-    });
-    const out = await res.json();
-    if (res.ok) {
-      setMsg('DPR submitted (provisional progress recorded; awaiting approval to sync schedule).');
-      await refreshSubmissions();
-    } else {
-      setMsg(out.error || 'Failed to submit DPR');
+    try {
+      const res = await fetch('/api/erp/siteops/dpr-submissions', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ projectId, reportingDate, employeeId, submit: true, nextDayPlan, entries }),
+      });
+      const out = await res.json();
+      if (res.ok) {
+        setMsg('DPR submitted (provisional progress recorded; awaiting approval to sync schedule).');
+        await refreshSubmissions();
+      } else {
+        setMsg(out.error || 'Failed to submit DPR');
+      }
+    } catch {
+      setMsg('Could not reach the server to submit DPR.');
     }
   }
 
@@ -217,7 +237,18 @@ export default function ScheduleDprPage() {
                           min="0"
                           placeholder="0"
                           value={mpMap[a.id] ?? ''}
-                          onChange={(e) => setMpMap({ ...mpMap, [a.id]: e.target.value.trim() ? parseWholeNumber(e.target.value, 'Manpower') : 0 })}
+                          onChange={(e) => {
+                            const raw = e.target.value.trim();
+                            if (!raw) {
+                              setMpMap({ ...mpMap, [a.id]: 0 });
+                              return;
+                            }
+                            try {
+                              setMpMap({ ...mpMap, [a.id]: parseWholeNumber(raw, 'Manpower') });
+                            } catch {
+                              // Ignore intermediate non-integer input while typing
+                            }
+                          }}
                           className="erp-input erp-input-sm"
                         />
                       </td>

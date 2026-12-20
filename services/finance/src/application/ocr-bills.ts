@@ -96,13 +96,13 @@ export async function recordOcrExtraction(
 
       // Derive accepted receipt / measurement value from stock movements & certified measurements
       const stockRows = await tx.query<{ val: string }>(
-        `SELECT COALESCE(SUM(sm.quantity_micros * pol.unit_rate / 1000000), 0)::text AS val
+        `SELECT COALESCE(ROUND(SUM((sm.quantity_micros::numeric * pol.unit_rate::numeric) / 1000000.0)), 0)::bigint::text AS val
            FROM procurement.stock_movements sm
            JOIN procurement.purchase_order_lines pol
              ON pol.tenant_id = sm.tenant_id
-            AND pol.purchase_order_id = $1
+            AND pol.id = sm.purchase_order_line_id
           WHERE sm.kind = 'receipt'
-            AND sm.purchase_order_id = $1`,
+            AND pol.purchase_order_id = $1`,
         [poId],
       );
       if (stockRows.length > 0 && BigInt(stockRows[0]!.val) > 0n) {

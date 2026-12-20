@@ -384,7 +384,10 @@ export function createApp(options: AppOptions): Hono {
     if (parts.length !== 2 || !parts[0] || !parts[1]) {
       return c.json({ error: { code: 'INVALID_TOKEN', message: 'This onboarding link is not valid.' } }, 403);
     }
-    const secret = process.env['AUTH_SECRET'] ?? process.env['SERVICE_TOKEN'] ?? 'cog-vendor-onboarding-dev';
+    const secret = process.env['AUTH_SECRET'] ?? process.env['SERVICE_TOKEN'];
+    if (!secret) {
+      return c.json({ error: { code: 'MISCONFIGURED', message: 'Vendor onboarding is not configured.' } }, 503);
+    }
     const expectedSig = createHmac('sha256', secret).update(parts[0]).digest('base64url');
     const a = Buffer.from(parts[1]);
     const b = Buffer.from(expectedSig);

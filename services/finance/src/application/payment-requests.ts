@@ -89,7 +89,7 @@ const COLUMNS = `reviewed_amount::text AS reviewed_amount, decisions, id, reques
                  payment_mode, requested_amount::text AS requested_amount,
                  tds_amount::text AS tds_amount, net_amount::text AS net_amount,
                  stage, utr_reference, paid_on::text AS paid_on, posted, remarks,
-                 requested_by, created_at::text AS created_at`;
+                 created_by AS requested_by, created_at::text AS created_at`;
 
 function toRecord(r: RequestRow): PaymentRequestRecord {
   return {

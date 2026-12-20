@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { currentCredential } from '../../../../lib/session';
 import { paise, shareBasisPoints } from '@cog/money';
 
 export const maxDuration = 30;
@@ -61,6 +62,10 @@ function extractTextFallback(buffer: Buffer): ParsedInvoiceFields {
 }
 
 export async function POST(request: Request): Promise<Response> {
+  const credential = await currentCredential();
+  if (!credential) {
+    return NextResponse.json({ ok: false, error: 'Sign in required.' }, { status: 401 });
+  }
   try {
     const formData = await request.formData();
     const file = formData.get('file');

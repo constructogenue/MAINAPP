@@ -3,7 +3,11 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 const TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 function secret(): string {
-  return process.env['AUTH_SECRET'] ?? process.env['SERVICE_TOKEN'] ?? 'cog-vendor-onboarding-dev';
+  const s = process.env['AUTH_SECRET'] ?? process.env['SERVICE_TOKEN'];
+  if (!s) {
+    throw new Error('AUTH_SECRET or SERVICE_TOKEN must be configured for vendor onboarding tokens.');
+  }
+  return s;
 }
 
 export function signVendorOnboardingToken(tenantId: string): string {

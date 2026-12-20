@@ -26,7 +26,7 @@ export function UnreachableState({ retryHref }: { retryHref?: string }): ReactNo
       title="We can’t reach Construct-O-Genie right now"
       size="narrow"
       action={
-        <a className="btn primary" href={retryHref ?? '#'}>
+        <a className="btn primary" href={retryHref ?? ''}>
           <Icon name="refresh" />
           Try again
         </a>
@@ -62,7 +62,7 @@ export function ErrorState({ requestId }: { requestId?: string }): ReactNode {
       title="Something went wrong on our side"
       size="narrow"
       action={
-        <a className="btn primary" href="#">
+        <a className="btn primary" href="">
           <Icon name="refresh" />
           Try again
         </a>

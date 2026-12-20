@@ -715,7 +715,7 @@ export function portalRoutes(options: { readonly renders?: RenderQueue | undefin
     if (!z.uuid().safeParse(projectId).success) return notFound(c);
     if (!scopeOf(c).subjectIds.includes(projectId)) return notFound(c);
     const tx = txOf(c);
-    const invoices = await listClientInvoices(tx, { limit: 200, cursor: null, before: false }, { projectIds: [projectId] });
+    const invoices = await listClientInvoices(tx, { limit: 200, cursor: null, before: false }, { projectIds: [projectId], docType: 'tax_invoice' });
     const summary = await receivablesSummary(tx, todayInIndia(new Date()), { projectIds: [projectId] });
     return c.json({
       invoices: invoices.items.map((i) => ({

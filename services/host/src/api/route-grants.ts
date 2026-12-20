@@ -531,7 +531,7 @@ export const ROUTE_GRANTS: Readonly<Record<string, RouteGrant>> = {
   [`GET ${V}/workflow/escalations/rules`]: m('projects', 'view escalation rules'),
   [`PUT ${V}/workflow/escalations/rules`]: a('manage_settings', 'configure escalation rules'),
   [`POST ${V}/workflow/escalations/sweep`]: m('projects', 'run escalation sweep'),
-  [`GET ${V}/workflow/notifications/deliveries`]: open(SELF),
+  [`GET ${V}/workflow/notifications/deliveries`]: a('manage_settings', 'view notification delivery logs'),
   [`GET ${V}/workflow/report-distributions`]: m('projects', 'view report distributions'),
   [`POST ${V}/workflow/report-distributions`]: m('projects', 'configure report distributions'),
 
