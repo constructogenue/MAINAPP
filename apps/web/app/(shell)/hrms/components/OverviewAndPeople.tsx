@@ -379,7 +379,6 @@ export function DirectorySection({ employees, departments, shifts, onRefresh, on
   }
 
   const [invitingId, setInvitingId] = useState<string | null>(null);
-  const [inviteRole, setInviteRole] = useState<string>('hrms_only');
 
   async function handleSendInvite(e: Employee) {
     if (invitingId) return;
@@ -396,7 +395,9 @@ export function DirectorySection({ employees, departments, shifts, onRefresh, on
           email: e.workEmail.trim().toLowerCase(),
           displayName: e.fullName,
           kind: 'staff',
-          roles: inviteRole === 'hrms_only' ? [] : [inviteRole],
+          // HRMS invites are strictly HRMS-only (no ERP roles).
+          // Grant ERP roles explicitly from Settings -> People.
+          roles: [],
         }),
       });
       const out = (await res.json().catch(() => ({}))) as {
@@ -479,23 +480,10 @@ export function DirectorySection({ employees, departments, shifts, onRefresh, on
             <span className="erp-sub" style={{ marginLeft: 10 }}>Click any employee row to view full KYC & bank profile</span>
           </div>
           <div className="hrms-inline-actions">
-            <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
-              <span className="erp-sub" style={{ margin: 0 }}>Invite Role:</span>
-              <select className="erp-select" style={{ width: 'auto' }} value={inviteRole} onChange={(e) => setInviteRole(e.target.value)}>
-                <option value="hrms_only">HRMS Only (Employee Self-Service)</option>
-                <option value="engineer">Engineer</option>
-                <option value="site">Site Team</option>
-                <option value="designer">Designer</option>
-                <option value="sales">Sales</option>
-                <option value="manager">Project Manager</option>
-                <option value="proc">Procurement</option>
-                <option value="finance">Finance</option>
-                <option value="accountant">Accountant</option>
-                <option value="admin">Administrator</option>
-                <option value="director">Director</option>
-              </select>
-            </label>
-            <a href="/settings/roles" className="erp-btn erp-btn-sm">Roles &amp; Access</a>
+            <span className="erp-sub" style={{ margin: 0, fontSize: 12 }}>
+              Invites from HRMS are <strong>HRMS-only</strong>. Grant ERP access from <a href="/settings/people">Settings → People</a>.
+            </span>
+            <a href="/settings/people" className="erp-btn erp-btn-sm">Manage Access</a>
             <button type="button" className="erp-btn erp-btn-primary erp-btn-sm" onClick={startNew}>
               + Add Employee
             </button>
