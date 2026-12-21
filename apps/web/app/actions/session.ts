@@ -39,7 +39,8 @@ async function landingPathFor(token: string, fallback: string): Promise<string> 
     const ent = (await res.json()) as { modules?: string[] };
     const mods = new Set(ent.modules ?? []);
     const hasErp = ['projects', 'crm', 'purchase_orders', 'payments', 'client_billing', 'operations', 'vendors'].some((m) => mods.has(m));
-    return hasErp ? '/' : '/my-hrms';
+    if (hasErp) return '/';
+    return mods.has('hrms') ? '/hrms' : '/my-hrms';
   } catch {
     return fallback;
   }

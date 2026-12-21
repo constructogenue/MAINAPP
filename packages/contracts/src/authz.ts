@@ -33,6 +33,7 @@
 export const MODULES = [
   { key: 'dashboard', label: 'Overview', group: 'Workspace' },
   { key: 'projects', label: 'Projects', group: 'Workspace' },
+  { key: 'hrms', label: 'HRMS & Workforce', group: 'Workspace' },
   { key: 'crm', label: 'Leads & opportunities', group: 'Plan & procure' },
   { key: 'design_build', label: 'Design & build', group: 'Plan & procure' },
   { key: 'estimation', label: 'Estimates', group: 'Plan & procure' },
