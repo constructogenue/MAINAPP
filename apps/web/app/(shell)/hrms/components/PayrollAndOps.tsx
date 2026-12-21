@@ -1057,37 +1057,78 @@ export function AnnouncementsAndSettingsSection({
   }
 
   return (
-    <section className="erp-card">
-      <div className="erp-card-head">
-        <span>HRMS Statutory & Policy Settings</span>
-      </div>
-      <div className="erp-card-body">
-        <form
-          className="hrms-form-panel"
-          onSubmit={async (ev) => {
-            ev.preventDefault();
-            await hrmsFetch('/settings', {
-              method: 'POST',
-              body: JSON.stringify({
-                companyDisplayName: companyName,
-                pfEmployerPct: pfEr,
-                pfEmployeePct: pfEe,
-                workingDaysPerMonth: parseWholeNumber(workingDays || '26', 'Working Days'),
-              }),
-            });
-            onMessage('HRMS settings saved');
-            await onRefresh();
-          }}
-        >
-          <div className="hrms-form-grid">
-            <label><span>Company Display Name</span><input className="erp-input" value={companyName} onChange={(e) => setCompanyName(e.target.value)} /></label>
-            <label><span>Employer PF %</span><input type="number" step="0.01" className="erp-input" value={pfEr} onChange={(e) => setPfEr(e.target.value)} /></label>
-            <label><span>Employee PF %</span><input type="number" step="0.01" className="erp-input" value={pfEe} onChange={(e) => setPfEe(e.target.value)} /></label>
-            <label><span>Working Days / Month</span><input type="number" className="erp-input" value={workingDays} onChange={(e) => setWorkingDays(e.target.value)} /></label>
+    <div className="hrms-stack">
+      <section className="erp-card">
+        <div className="erp-card-head">
+          <span>HRMS Statutory &amp; Policy Settings</span>
+        </div>
+        <div className="erp-card-body">
+          <form
+            className="hrms-form-panel"
+            onSubmit={async (ev) => {
+              ev.preventDefault();
+              try {
+                await hrmsFetch('/settings', {
+                  method: 'POST',
+                  body: JSON.stringify({
+                    companyDisplayName: companyName,
+                    pfEmployerPct: pfEr,
+                    pfEmployeePct: pfEe,
+                    workingDaysPerMonth: parseWholeNumber(workingDays || '26', 'Working Days'),
+                  }),
+                });
+                onMessage('HRMS settings saved');
+                await onRefresh();
+              } catch (err) {
+                onMessage((err as Error).message || 'Could not save HRMS settings');
+              }
+            }}
+          >
+            <div className="hrms-form-grid">
+              <label><span>Company Display Name</span><input className="erp-input" value={companyName} onChange={(e) => setCompanyName(e.target.value)} /></label>
+              <label><span>Employer PF %</span><input type="number" step="0.01" className="erp-input" value={pfEr} onChange={(e) => setPfEr(e.target.value)} /></label>
+              <label><span>Employee PF %</span><input type="number" step="0.01" className="erp-input" value={pfEe} onChange={(e) => setPfEe(e.target.value)} /></label>
+              <label><span>Working Days / Month</span><input type="number" className="erp-input" value={workingDays} onChange={(e) => setWorkingDays(e.target.value)} /></label>
+            </div>
+            <div className="hrms-form-actions"><button type="submit" className="erp-btn erp-btn-primary">Save Settings</button></div>
+          </form>
+        </div>
+      </section>
+
+      <section className="erp-card">
+        <div className="erp-card-head">
+          <div>
+            <span>Access, Roles &amp; Employee Visibility</span>
+            <span className="erp-sub" style={{ marginLeft: 10 }}>Single source of truth synced with Settings → Roles &amp; Permissions</span>
           </div>
-          <div className="hrms-form-actions"><button type="submit" className="erp-btn erp-btn-primary">Save Settings</button></div>
-        </form>
-      </div>
-    </section>
+          <div className="hrms-inline-actions">
+            <a href="/settings/people" className="erp-btn erp-btn-sm">Manage People &amp; Invites</a>
+            <a href="/settings/roles" className="erp-btn erp-btn-primary erp-btn-sm">Edit Roles &amp; Permissions</a>
+          </div>
+        </div>
+        <div className="erp-table-wrap">
+          <table className="erp-table">
+            <thead>
+              <tr>
+                <th>Role</th>
+                <th>What they see by default</th>
+                <th>Payroll &amp; Salary PII</th>
+                <th>Manage Users &amp; Roles</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>Site Team / Engineer</strong></td><td>Projects, Site Controls, Daily Reports, DPR, Purchase Orders, Documents</td><td><span className="erp-badge erp-badge-gray">Hidden</span></td><td>No</td></tr>
+              <tr><td><strong>Designer</strong></td><td>Dashboard, Projects, Design, Drawings, Client Actions, Documents</td><td><span className="erp-badge erp-badge-gray">Hidden</span></td><td>No</td></tr>
+              <tr><td><strong>Sales</strong></td><td>Dashboard, CRM Pipeline, Leads, Estimation</td><td><span className="erp-badge erp-badge-gray">Hidden</span></td><td>No</td></tr>
+              <tr><td><strong>Project Manager</strong></td><td>Projects, BOQ, Schedule, Site, Purchase Orders, Vendors</td><td><span className="erp-badge erp-badge-gray">Hidden</span></td><td>No</td></tr>
+              <tr><td><strong>Procurement</strong></td><td>Projects, Purchase Orders, Vendors, Stock, Payments</td><td><span className="erp-badge erp-badge-gray">Hidden</span></td><td>No</td></tr>
+              <tr><td><strong>Finance / Accountant</strong></td><td>Projects, Bills, Payments, Reports, Tax, Client Billing, Payroll</td><td><span className="erp-badge erp-badge-green">Allowed</span></td><td>No</td></tr>
+              <tr><td><strong>Administrator</strong></td><td>All modules (Sales, Projects, Procurement, Site, Money, Reports, HRMS, Settings)</td><td><span className="erp-badge erp-badge-amber">Via grant</span></td><td>Yes</td></tr>
+              <tr><td><strong>Director</strong></td><td>All modules + Approvals, PO/Payment approval, Client decisions, Payroll</td><td><span className="erp-badge erp-badge-green">Allowed</span></td><td>Yes</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
   );
 }

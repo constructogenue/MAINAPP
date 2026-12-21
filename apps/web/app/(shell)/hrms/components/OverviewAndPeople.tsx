@@ -379,6 +379,7 @@ export function DirectorySection({ employees, departments, shifts, onRefresh, on
   }
 
   const [invitingId, setInvitingId] = useState<string | null>(null);
+  const [inviteRole, setInviteRole] = useState<string>('engineer');
 
   async function handleSendInvite(e: Employee) {
     if (invitingId) return;
@@ -395,7 +396,7 @@ export function DirectorySection({ employees, departments, shifts, onRefresh, on
           email: e.workEmail.trim().toLowerCase(),
           displayName: e.fullName,
           kind: 'staff',
-          roles: ['engineer'],
+          roles: [inviteRole],
         }),
       });
       const out = (await res.json().catch(() => ({}))) as {
@@ -404,6 +405,7 @@ export function DirectorySection({ employees, departments, shifts, onRefresh, on
         url?: string;
         emailSent?: boolean;
         emailChannel?: string;
+        emailError?: string;
       };
       if (!res.ok) {
         onMessage(out.message || out.error || 'Could not send invitation.');
@@ -412,14 +414,15 @@ export function DirectorySection({ employees, departments, shifts, onRefresh, on
       if (out.emailSent) {
         onMessage(`Invitation email sent to ${e.workEmail} (${out.emailChannel || 'brevo'}).`);
       } else if (out.url) {
+        const why = out.emailError ? ` [Email reason: ${out.emailError}]` : '';
         try {
           await navigator.clipboard.writeText(out.url);
-          onMessage(`Invite link created & copied for ${e.workEmail}: ${out.url}`);
+          onMessage(`Invite link created & copied for ${e.workEmail}.${why} Link: ${out.url}`);
         } catch {
-          onMessage(`Invite link created for ${e.workEmail}: ${out.url}`);
+          onMessage(`Invite link created for ${e.workEmail}.${why} Link: ${out.url}`);
         }
       } else {
-        onMessage(`Invite created for ${e.workEmail}.`);
+        onMessage(`Invite created for ${e.workEmail}.${out.emailError ? ` [Email reason: ${out.emailError}]` : ''}`);
       }
     } catch (err) {
       onMessage((err as Error).message || 'Network error sending invite.');
@@ -475,9 +478,27 @@ export function DirectorySection({ employees, departments, shifts, onRefresh, on
             <span>Employee Directory ({filtered.length})</span>
             <span className="erp-sub" style={{ marginLeft: 10 }}>Click any employee row to view full KYC & bank profile</span>
           </div>
-          <button type="button" className="erp-btn erp-btn-primary erp-btn-sm" onClick={startNew}>
-            + Add Employee
-          </button>
+          <div className="hrms-inline-actions">
+            <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
+              <span className="erp-sub" style={{ margin: 0 }}>Invite Role:</span>
+              <select className="erp-select" style={{ width: 'auto' }} value={inviteRole} onChange={(e) => setInviteRole(e.target.value)}>
+                <option value="engineer">Engineer</option>
+                <option value="site">Site Team</option>
+                <option value="designer">Designer</option>
+                <option value="sales">Sales</option>
+                <option value="manager">Project Manager</option>
+                <option value="proc">Procurement</option>
+                <option value="finance">Finance</option>
+                <option value="accountant">Accountant</option>
+                <option value="admin">Administrator</option>
+                <option value="director">Director</option>
+              </select>
+            </label>
+            <a href="/settings/roles" className="erp-btn erp-btn-sm">Roles &amp; Access</a>
+            <button type="button" className="erp-btn erp-btn-primary erp-btn-sm" onClick={startNew}>
+              + Add Employee
+            </button>
+          </div>
         </div>
         <div className="erp-card-body">
           <div className="hrms-filter-bar">

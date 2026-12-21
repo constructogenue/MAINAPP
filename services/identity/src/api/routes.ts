@@ -298,9 +298,12 @@ export function identityRoutes(options: IdentityRoutesOptions = {}): Hono {
     // Dispatch invitation email via Brevo when configured (non-blocking so invite creation still returns URL).
     let emailSent = false;
     let emailChannel: 'brevo' | 'none' = 'none';
-    const brevoKey = process.env['BREVO_API_KEY'];
-    const smtpFrom = process.env['SMTP_FROM'];
-    if (brevoKey && smtpFrom) {
+    let emailError: string | null = null;
+    const brevoKey = process.env['BREVO_API_KEY']?.trim();
+    const smtpFrom = process.env['SMTP_FROM']?.trim();
+    if (!brevoKey || !smtpFrom) {
+      emailError = !brevoKey ? 'BREVO_API_KEY is not configured on the API server.' : 'SMTP_FROM is not configured on the API server.';
+    } else {
       try {
         const [tenantRow] = await tx.query<{ legal_name: string }>(
           `SELECT legal_name FROM tenancy.tenants WHERE id = $1 LIMIT 1`,
@@ -332,9 +335,12 @@ export function identityRoutes(options: IdentityRoutesOptions = {}): Hono {
         if (res.ok) {
           emailSent = true;
           emailChannel = 'brevo';
+        } else {
+          const detail = await res.text().catch(() => '');
+          emailError = `Brevo ${res.status}: ${detail.slice(0, 200) || res.statusText}`;
         }
-      } catch {
-        // Invite link is still returned so admin can copy/share manually if relay fails.
+      } catch (err) {
+        emailError = err instanceof Error ? err.message.slice(0, 200) : 'Brevo network error';
       }
     }
 
@@ -349,6 +355,7 @@ export function identityRoutes(options: IdentityRoutesOptions = {}): Hono {
         expiresAt: minted.expiresAt.toISOString(),
         emailSent,
         emailChannel,
+        ...(emailError ? { emailError } : {}),
       },
       201,
     );
