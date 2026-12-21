@@ -91,6 +91,7 @@ const section = (id: string, label: string, icon: IconName, pages: readonly NavL
 export const NAV_FIRM: readonly NavNode[] = [
   link('/', 'Today', { icon: 'home', pinned: true }),
   link('/approvals', 'Approvals', { icon: 'check-sq', pinned: true, count: 'approvals', say: 'waiting on you' }),
+  link('/my-hrms', 'My HRMS', { icon: 'users', pinned: true }),
   { kind: 'sep' },
   section('sales', 'Sales', 'sales', [
     link('/crm/board', 'Pipeline'),

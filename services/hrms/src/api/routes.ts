@@ -92,6 +92,19 @@ import {
   submitAppraisalReview,
   updateHelpdeskTicket,
 } from '../application/enterprise.js';
+import {
+  createAttendanceRegularization,
+  getSelfSalary,
+  getSelfTodayAttendance,
+  listAllRegularizations,
+  listSelfAttendance,
+  listSelfDocuments,
+  listSelfExpenses,
+  listSelfPayslips,
+  listSelfRegularizations,
+  resolveSelfEmployee,
+  reviewAttendanceRegularization,
+} from '../application/self-service.js';
 
 export interface HrmsRoutesOptions {
   readonly readRole?: MiddlewareHandler;
@@ -997,6 +1010,168 @@ export function hrmsRoutes(options: HrmsRoutesOptions = {}): Hono {
       .parse(await c.req.json());
     const item = await saveHrmsSettings(db(c), tenantOf(c), clean(body));
     return c.json(item, 201);
+  });
+
+  // --- HR Admin Attendance Regularization Queue ---
+  app.get('/attendance/regularizations', readRole, async (c) => {
+    const items = await listAllRegularizations(db(c), c.req.query('status'));
+    return c.json({ items });
+  });
+
+  app.post('/attendance/regularizations/:id/review', manageHrRole, async (c) => {
+    const body = z
+      .object({
+        status: z.enum(['approved', 'rejected']),
+        reviewNote: z.string().max(500).optional(),
+      })
+      .parse(await c.req.json());
+    try {
+      const item = await reviewAttendanceRegularization(db(c), tenantOf(c), c.req.param('id'), body.status, body.reviewNote ?? '');
+      if (!item) return c.json({ error: 'Regularization request not found' }, 404);
+      return c.json(item);
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : 'Could not review regularization' }, 409);
+    }
+  });
+
+  // --- Employee Self-Service (/me/*) — strictly scoped to caller's own employee record ---
+  app.get('/me/bootstrap', async (c) => {
+    const ctx = tenantOf(c);
+    const todayIst = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+    const periodYm = c.req.query('periodYm') ?? todayIst.slice(0, 7);
+    const employee = await resolveSelfEmployee(db(c), ctx);
+    if (!employee) {
+      return c.json({ employee: null, today: null, announcements: [], holidays: [], settings: null });
+    }
+    const [today, announcements, holidays, settings] = await Promise.all([
+      getSelfTodayAttendance(db(c), employee.id, todayIst),
+      listAnnouncements(db(c)),
+      listHolidays(db(c)),
+      getHrmsSettings(db(c)),
+    ]);
+    return c.json({ employee, today, periodYm, todayDate: todayIst, announcements, holidays, settings });
+  });
+
+  app.get('/me/attendance', async (c) => {
+    const ctx = tenantOf(c);
+    const employee = await resolveSelfEmployee(db(c), ctx);
+    if (!employee) return c.json({ error: 'No employee profile linked to your login.' }, 404);
+    const todayIst = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+    const periodYm = c.req.query('periodYm') ?? todayIst.slice(0, 7);
+    const [logs, regularizations] = await Promise.all([
+      listSelfAttendance(db(c), employee.id, periodYm),
+      listSelfRegularizations(db(c), employee.id),
+    ]);
+    return c.json({ employee, periodYm, logs, regularizations });
+  });
+
+  app.post('/me/attendance/punch', async (c) => {
+    const ctx = tenantOf(c);
+    const employee = await resolveSelfEmployee(db(c), ctx);
+    if (!employee) return c.json({ error: 'No employee profile linked to your login.' }, 404);
+    const body = z
+      .object({
+        action: z.enum(['in', 'out']),
+        workDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+        lat: z.number().min(-90).max(90).nullable().optional(),
+        lng: z.number().min(-180).max(180).nullable().optional(),
+        accuracyM: z.number().min(0).nullable().optional(),
+        location: z.string().max(500).optional(),
+        photo: z.string().max(2_000_000).nullable().optional(),
+        remarks: z.string().max(500).optional(),
+      })
+      .parse(await c.req.json());
+    const item = await punchAttendance(db(c), ctx, clean({ ...body, employeeId: employee.id }));
+    return c.json(item, 201);
+  });
+
+  app.post('/me/attendance/regularize', async (c) => {
+    const ctx = tenantOf(c);
+    const employee = await resolveSelfEmployee(db(c), ctx);
+    if (!employee) return c.json({ error: 'No employee profile linked to your login.' }, 404);
+    const body = z
+      .object({
+        workDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+        requestedStatus: z.enum(['present', 'half_day', 'on_leave']).default('present'),
+        requestedCheckIn: z.string().regex(/^\d{2}:\d{2}$/).nullable().optional(),
+        requestedCheckOut: z.string().regex(/^\d{2}:\d{2}$/).nullable().optional(),
+        reason: z.string().trim().min(3, 'Please provide a brief reason.').max(500),
+      })
+      .parse(await c.req.json());
+    try {
+      const item = await createAttendanceRegularization(db(c), ctx, employee.id, clean(body));
+      return c.json(item, 201);
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : 'Could not submit regularization.' }, 409);
+    }
+  });
+
+  app.get('/me/expenses', async (c) => {
+    const ctx = tenantOf(c);
+    const employee = await resolveSelfEmployee(db(c), ctx);
+    if (!employee) return c.json({ error: 'No employee profile linked to your login.' }, 404);
+    const items = await listSelfExpenses(db(c), employee.id);
+    return c.json({ items });
+  });
+
+  app.post('/me/expenses', async (c) => {
+    const ctx = tenantOf(c);
+    const employee = await resolveSelfEmployee(db(c), ctx);
+    if (!employee) return c.json({ error: 'No employee profile linked to your login.' }, 404);
+    const body = z
+      .object({
+        claimDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+        category: z.string().trim().min(1).max(120),
+        amountPaise: z.string().regex(/^\d+$/),
+        description: z.string().max(1000).optional(),
+        receiptUrl: z.string().max(1000).optional(),
+      })
+      .parse(await c.req.json());
+    const item = await submitExpenseClaim(db(c), ctx, clean({ ...body, employeeId: employee.id }));
+    return c.json(item, 201);
+  });
+
+  app.get('/me/documents', async (c) => {
+    const ctx = tenantOf(c);
+    const employee = await resolveSelfEmployee(db(c), ctx);
+    if (!employee) return c.json({ error: 'No employee profile linked to your login.' }, 404);
+    const items = await listSelfDocuments(db(c), employee.id);
+    return c.json({ items });
+  });
+
+  app.post('/me/documents', async (c) => {
+    const ctx = tenantOf(c);
+    const employee = await resolveSelfEmployee(db(c), ctx);
+    if (!employee) return c.json({ error: 'No employee profile linked to your login.' }, 404);
+    const body = z
+      .object({
+        docType: z.string().trim().min(1).max(100),
+        title: z.string().trim().min(1).max(200),
+        fileUrl: z.string().trim().min(1).max(2_000_000),
+      })
+      .parse(await c.req.json());
+    if (!/^(https?:\/\/|data:(image\/(jpeg|jpg|png|webp)|application\/pdf);base64,)/i.test(body.fileUrl)) {
+      return c.json({ error: 'Only HTTPS links, PDF, or JPG/PNG/WebP images are allowed.' }, 400);
+    }
+    const item = await createEmployeeDocument(db(c), ctx, { ...body, employeeId: employee.id });
+    return c.json(item, 201);
+  });
+
+  app.get('/me/salary', async (c) => {
+    const ctx = tenantOf(c);
+    const employee = await resolveSelfEmployee(db(c), ctx);
+    if (!employee) return c.json({ error: 'No employee profile linked to your login.' }, 404);
+    const [salary, payslips, settings] = await Promise.all([
+      getSelfSalary(db(c), employee.id),
+      listSelfPayslips(db(c), employee.id),
+      getHrmsSettings(db(c)),
+    ]);
+    return c.json({ employee, salary, payslips, settings });
+  });
+
+  app.get('/me/announcements', async (c) => {
+    const items = await listAnnouncements(db(c));
+    return c.json({ items });
   });
 
   return app;

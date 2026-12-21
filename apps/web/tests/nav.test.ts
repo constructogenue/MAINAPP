@@ -55,10 +55,10 @@ describe('the firm’s tree', () => {
     expect(drawn('/settings/people', { ...EVERYTHING, actions: ['manage_users'] })).toBe(true);
   });
 
-  it('a person who reaches nothing sees Today alone', () => {
+  it('a person who reaches nothing sees Today and My HRMS alone', () => {
     const who: Entitled = { modules: ['dashboard'], actions: [], optional: null };
     const tree = navFor('firm', who);
-    expect(hrefsOf(tree)).toEqual(['/']);
+    expect(hrefsOf(tree)).toEqual(['/', '/my-hrms']);
     expect(tree.some((n) => n.kind === 'sep')).toBe(false);
   });
 });
