@@ -1,7 +1,7 @@
 'use client';
 
-import type { ReactNode } from 'react';
-import { usePathname } from 'next/navigation';
+import { useEffect, type ReactNode } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
 import { matchRoute, outOfReach, type Entitled } from '../../lib/routes';
 import { OutOfReach } from './out-of-reach';
 
@@ -16,8 +16,17 @@ import { OutOfReach } from './out-of-reach';
  * is drawn. `read` is false when the grants could not be read, and an unreachable API is then the page's to report.
  */
 export function RouteGate({ entitled, read, children }: { entitled: Entitled; read: boolean; children: ReactNode }): ReactNode {
-  const rule = matchRoute(usePathname());
+  const pathname = usePathname();
+  const router = useRouter();
+  const rule = matchRoute(pathname);
   const reach = rule === undefined || !read ? null : outOfReach(rule, entitled);
+  // An HRMS-only employee (no dashboard/ERP module) landing on `/` or clicking the home logo
+  // is redirected straight to `/my-hrms` instead of seeing a "You cannot see Today" refusal.
+  const redirectToMyHrms = pathname === '/' && read && reach === 'module';
+  useEffect(() => {
+    if (redirectToMyHrms) router.replace('/my-hrms');
+  }, [redirectToMyHrms, router]);
+  if (redirectToMyHrms) return null;
   // a tenant's optional workflow switched off is the page's own answer (not found), so only module and action rule here
   if (rule !== undefined && (reach === 'module' || reach === 'action')) return <OutOfReach rule={rule} reason={reach} />;
   return children;
