@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { Hono, type MiddlewareHandler } from 'hono';
 import { z } from 'zod';
 import { createVendorInput, type TenantContext, type TenantId } from '@cog/contracts';
@@ -30,7 +30,7 @@ import {
   commandCentreRoutes,
 } from '@cog/projects';
 import { hrmsRoutes } from '@cog/hrms';
-import { identityRoutes, loadEntitlements, loadPrincipalRoles } from '@cog/identity';
+import { acceptInvite, hashInviteToken, identityRoutes, loadEntitlements, loadPrincipalRoles, openSession } from '@cog/identity';
 import { siteopsRoutes, dprSyncRoutes } from '@cog/siteops';
 import { moduleEnabled, tenancyRoutes, type OptionalModuleKey } from '@cog/tenancy';
 import { workflowRoutes, escalationRoutes } from '@cog/workflow';
@@ -371,6 +371,125 @@ export function createApp(options: AppOptions): Hono {
       }),
     );
   }
+
+  // Self-serve password-based invite acceptance: no shared AUTH_TEST_KEY / credential required.
+  // The invite token proves identity for the email recorded on the invitation row.
+  app.post('/invite/v1/accept-password', async (c) => {
+    const requestId = requestIdFor(c);
+    const body = await c.req.json().catch(() => null);
+    const schema = z.object({
+      token: z.string().min(10).max(512),
+      password: z.string().min(8, 'Password must be at least 8 characters.').max(128),
+    });
+    const parsed = schema.safeParse(body);
+    if (!parsed.success) {
+      return c.json(
+        { code: 'VALIDATION_FAILED' as const, message: parsed.error.issues[0]?.message ?? 'Invalid invitation request.', requestId },
+        400,
+      );
+    }
+
+    const tokenHash = hashInviteToken(parsed.data.token);
+    const { rows } = await options.pool.query<{ tenant_id: string; invite_id: string }>(
+      'SELECT * FROM identity.tenant_for_invite($1)',
+      [tokenHash],
+    );
+    const found = rows[0];
+    if (found === undefined) {
+      return c.json(
+        { code: 'VALIDATION_FAILED' as const, message: 'That invitation link is invalid or expired. Ask for a new one.', requestId },
+        400,
+      );
+    }
+
+    const salt = randomBytes(16).toString('hex');
+    const derived = scryptSync(parsed.data.password, salt, 64).toString('hex');
+    const passwordHash = `scrypt$${salt}$${derived}`;
+
+    const accepted = await withTenant(
+      options.pool,
+      systemContext(found.tenant_id as TenantId, requestId),
+      async (tx) => {
+        const [inv] = await tx.query<{ email: string; display_name: string | null }>(
+          'SELECT email, display_name FROM identity.invites WHERE id = $1 LIMIT 1',
+          [found.invite_id],
+        );
+        if (inv === undefined) return null;
+        const email = inv.email.trim().toLowerCase();
+        const res = await acceptInvite(tx, {
+          tenantId: found.tenant_id,
+          inviteId: found.invite_id,
+          externalId: email,
+          verifiedAddress: email,
+        });
+        if (!res.ok) return null;
+        await tx.query('SELECT identity.set_principal_password($1, $2, $3)', [
+          found.tenant_id,
+          res.principal.principalId,
+          passwordHash,
+        ]);
+        return { kind: res.principal.kind, email: res.principal.email, externalId: email };
+      },
+    );
+
+    if (accepted === null) {
+      return c.json(
+        { code: 'VALIDATION_FAILED' as const, message: 'That invitation link has already been used or expired. Ask for a new one.', requestId },
+        400,
+      );
+    }
+
+    const poolDb = {
+      async query<R extends Record<string, unknown>>(sql: string, params?: readonly unknown[]): Promise<R[]> {
+        const r = await options.pool.query<R>(sql, params === undefined ? [] : [...params]);
+        return r.rows;
+      },
+    };
+    const issued = await openSession(poolDb, accepted.externalId);
+    return c.json(
+      { token: issued.token, expiresAt: issued.expiresAt, kind: accepted.kind, email: accepted.email },
+      201,
+    );
+  });
+
+  // Email + Password sign-in (works for every invited employee who set a password via the invite link).
+  app.post('/session/v1/password', async (c) => {
+    const requestId = requestIdFor(c);
+    const body = await c.req.json().catch(() => null);
+    const schema = z.object({
+      email: z.string().email(),
+      password: z.string().min(1).max(128),
+    });
+    const parsed = schema.safeParse(body);
+    const invalid = (): Response =>
+      c.json({ code: 'AUTH_INVALID' as const, message: 'Invalid email or password.', requestId }, 401);
+    if (!parsed.success) return invalid();
+
+    const { rows } = await options.pool.query<{
+      tenant_id: string;
+      principal_id: string;
+      external_id: string;
+      password_hash: string;
+      disabled: boolean;
+    }>('SELECT * FROM identity.resolve_password_principal($1)', [parsed.data.email.trim().toLowerCase()]);
+    const row = rows[0];
+    if (row === undefined || row.disabled) return invalid();
+
+    const parts = row.password_hash.split('$');
+    if (parts.length !== 3 || parts[0] !== 'scrypt' || !parts[1] || !parts[2]) return invalid();
+    const expected = Buffer.from(parts[2], 'hex');
+    const actual = scryptSync(parsed.data.password, parts[1], expected.length);
+    if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) return invalid();
+
+    const poolDb = {
+      async query<R extends Record<string, unknown>>(sql: string, params?: readonly unknown[]): Promise<R[]> {
+        const r = await options.pool.query<R>(sql, params === undefined ? [] : [...params]);
+        return r.rows;
+      },
+    };
+    const issued = await openSession(poolDb, row.external_id);
+    return c.json({ token: issued.token, expiresAt: issued.expiresAt }, 201);
+  });
 
   // Self-serve vendor onboarding redemption under `/invite/v1` (verified by HMAC token).
   app.post('/invite/v1/vendor-onboarding', async (c) => {
