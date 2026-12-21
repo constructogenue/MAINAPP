@@ -12,8 +12,10 @@ import {
   Switch,
   UnreachableState,
 } from '@cog/design-system';
-import { apiAsCaller } from '../../../lib/api';
+import { apiAsCaller, apiBaseUrl, thisBrowser } from '../../../lib/api';
+import { currentCredential } from '../../../lib/session';
 import { setSingleKeyShortcuts } from '../../actions/preferences';
+import { setAccountPassword } from '../../actions/session';
 
 export const metadata = { title: 'Your preferences · Construct-O-Genie' };
 export const dynamic = 'force-dynamic';
@@ -35,11 +37,23 @@ export default async function PreferencesPage({ searchParams }: { searchParams: 
   const params = await searchParams;
   const saved = params['saved'] === 'keyboard';
   const notSaved = params['saved'] === 'not';
+  const pwSaved = params['saved'] === 'password';
+  const pwError = params['pwError'] ?? null;
   const client = await apiAsCaller();
-  const [prefs, projects] = await Promise.all([
+  const held = await currentCredential();
+  const [prefs, projects, pwStatus] = await Promise.all([
     load(client, API_ROUTES.preferences, {}),
     load(client, API_ROUTES.listProjects, { query: { limit: '200' } }),
+    held === null
+      ? Promise.resolve({ hasPassword: false })
+      : fetch(`${apiBaseUrl()}/api/v1/auth/password`, {
+          headers: { authorization: `Bearer ${held}`, ...(await thisBrowser()) },
+          cache: 'no-store',
+        })
+          .then(async (r) => (r.ok ? ((await r.json()) as { hasPassword?: boolean }) : { hasPassword: false }))
+          .catch(() => ({ hasPassword: false })),
   ]);
+  const hasPassword = pwStatus.hasPassword === true;
   if (prefs.kind === 'unreachable') return <UnreachableState />;
   if (prefs.kind === 'refused') return <Refusal error={prefs.error} />;
   const p = prefs.data;
@@ -102,6 +116,68 @@ export default async function PreferencesPage({ searchParams }: { searchParams: 
         </div>
       </Section>
 
+      <Section bare title="Sign-in password">
+        <div className="card-b">
+          <form action={savePassword} className="stack" style={{ maxWidth: 420 }}>
+            <p className="hint">
+              {hasPassword
+                ? 'A password is set on your account. Enter your current password to change it.'
+                : 'No password is set on your account yet. Set one now so you can sign in with your work email and password.'}
+            </p>
+            {hasPassword ? (
+              <div className="field">
+                <label className="lbl" htmlFor="pw-current">
+                  Current password
+                </label>
+                <input
+                  id="pw-current"
+                  name="currentPassword"
+                  type="password"
+                  autoComplete="current-password"
+                  required
+                  className="inp"
+                />
+              </div>
+            ) : null}
+            <div className="field">
+              <label className="lbl" htmlFor="pw-new">
+                New password
+              </label>
+              <input
+                id="pw-new"
+                name="newPassword"
+                type="password"
+                autoComplete="new-password"
+                minLength={8}
+                required
+                placeholder="At least 8 characters"
+                className="inp"
+              />
+            </div>
+            <div className="field">
+              <label className="lbl" htmlFor="pw-confirm">
+                Confirm new password
+              </label>
+              <input
+                id="pw-confirm"
+                name="confirmPassword"
+                type="password"
+                autoComplete="new-password"
+                minLength={8}
+                required
+                placeholder="Repeat your new password"
+                className="inp"
+              />
+            </div>
+            <div className="actions">
+              <PendingSubmit label={hasPassword ? 'Change password' : 'Set password'} pendingLabel="Saving…" />
+              {pwSaved ? <InlineMessage tone="ok">Password saved. You can now sign in with email and password.</InlineMessage> : null}
+              {pwError !== null ? <InlineMessage tone="bad">{pwError}</InlineMessage> : null}
+            </div>
+          </form>
+        </div>
+      </Section>
+
       <Section bare title="What is kept about you">
         <div className="card-b">
           <dl className="kv">
@@ -134,4 +210,11 @@ async function toggleShortcuts(form: FormData): Promise<void> {
   const saved = await setSingleKeyShortcuts(form.get('on') === 'on');
   // the page says what became of it, and the address carries that so a reload does not re-submit
   redirect(saved ? '/preferences?saved=keyboard' : '/preferences?saved=not');
+}
+
+async function savePassword(form: FormData): Promise<void> {
+  'use server';
+  const res = await setAccountPassword(form);
+  if (res.ok) redirect('/preferences?saved=password');
+  redirect(`/preferences?pwError=${encodeURIComponent(res.error ?? 'Could not save password.')}`);
 }

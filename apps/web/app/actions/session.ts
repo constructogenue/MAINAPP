@@ -92,6 +92,41 @@ export async function acceptInviteWithPassword(_previous: SignInState, form: For
   redirect('/');
 }
 
+export async function setAccountPassword(form: FormData): Promise<{ ok: boolean; error?: string }> {
+  const currentPassword = String(form.get('currentPassword') ?? '');
+  const newPassword = String(form.get('newPassword') ?? '');
+  const confirmPassword = String(form.get('confirmPassword') ?? '');
+  if (newPassword.length < 8) return { ok: false, error: 'Password must be at least 8 characters.' };
+  if (newPassword !== confirmPassword) return { ok: false, error: 'Passwords do not match.' };
+
+  const held = await currentCredential();
+  if (held === null) return { ok: false, error: 'Not signed in.' };
+
+  let res: Response;
+  try {
+    res = await fetch(`${apiBaseUrl()}/api/v1/auth/password`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${held}`,
+        ...(await thisBrowser()),
+      },
+      body: JSON.stringify({
+        ...(currentPassword.length > 0 ? { currentPassword } : {}),
+        newPassword,
+      }),
+      cache: 'no-store',
+    });
+  } catch {
+    return { ok: false, error: 'The API is not reachable. Try again.' };
+  }
+  if (!res.ok) {
+    const err = (await res.json().catch(() => ({}))) as { message?: string };
+    return { ok: false, error: err.message ?? 'Could not update password.' };
+  }
+  return { ok: true };
+}
+
 export async function signIn(_previous: SignInState, form: FormData): Promise<SignInState> {
   const credential = String(form.get('credential') ?? '').trim();
   if (credential.length === 0) return { error: 'Enter your credential.' };

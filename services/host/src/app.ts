@@ -372,10 +372,48 @@ export function createApp(options: AppOptions): Hono {
     );
   }
 
+  const DUMMY_SALT = '00000000000000000000000000000000';
+  const DUMMY_HASH = scryptSync('dummy-password-for-timing-equalization', DUMMY_SALT, 64);
+  const hashPassword = (password: string): string => {
+    const salt = randomBytes(16).toString('hex');
+    const derived = scryptSync(password, salt, 64).toString('hex');
+    return `scrypt$${salt}$${derived}`;
+  };
+  const verifyPassword = (password: string, storedHash: string | null): boolean => {
+    if (storedHash === null || storedHash === '') {
+      // Equalize timing when no password is set or user does not exist.
+      scryptSync(password, DUMMY_SALT, 64);
+      void DUMMY_HASH;
+      return false;
+    }
+    const parts = storedHash.split('$');
+    if (parts.length !== 3 || parts[0] !== 'scrypt' || !parts[1] || !parts[2]) {
+      scryptSync(password, DUMMY_SALT, 64);
+      return false;
+    }
+    const expected = Buffer.from(parts[2], 'hex');
+    const actual = scryptSync(password, parts[1], expected.length);
+    return expected.length === actual.length && timingSafeEqual(expected, actual);
+  };
+
   // Self-serve password-based invite acceptance: no shared AUTH_TEST_KEY / credential required.
   // The invite token proves identity for the email recorded on the invitation row.
   app.post('/invite/v1/accept-password', async (c) => {
     const requestId = requestIdFor(c);
+    const addr = requestAddress.get(c.req.raw) ?? 'unknown';
+    if (options.rateLimit !== undefined) {
+      const addrVerdict = await options.rateLimit.limiter.hit(
+        `pw-invite:addr:${createHmac('sha256', 'cog-pw-rl').update(addr).digest('hex').slice(0, 32)}`,
+        options.rateLimit.limits.signInPerAddress,
+      );
+      if (!addrVerdict.allowed) {
+        c.header('Retry-After', String(addrVerdict.retryAfterSeconds));
+        return c.json(
+          { code: 'RATE_LIMITED' as const, message: 'Too many attempts. Please wait and try again.', requestId },
+          429,
+        );
+      }
+    }
     const body = await c.req.json().catch(() => null);
     const schema = z.object({
       token: z.string().min(10).max(512),
@@ -402,9 +440,7 @@ export function createApp(options: AppOptions): Hono {
       );
     }
 
-    const salt = randomBytes(16).toString('hex');
-    const derived = scryptSync(parsed.data.password, salt, 64).toString('hex');
-    const passwordHash = `scrypt$${salt}$${derived}`;
+    const passwordHash = hashPassword(parsed.data.password);
 
     const accepted = await withTenant(
       options.pool,
@@ -452,12 +488,13 @@ export function createApp(options: AppOptions): Hono {
     );
   });
 
-  // Email + Password sign-in (works for every invited employee who set a password via the invite link).
+  // Email + Password sign-in (works for every user who set a password).
+  // Rate-limited per identifier and per address, with timing-equalized verification.
   app.post('/session/v1/password', async (c) => {
     const requestId = requestIdFor(c);
     const body = await c.req.json().catch(() => null);
     const schema = z.object({
-      email: z.string().email(),
+      email: z.string().email().max(254),
       password: z.string().min(1).max(128),
     });
     const parsed = schema.safeParse(body);
@@ -465,21 +502,44 @@ export function createApp(options: AppOptions): Hono {
       c.json({ code: 'AUTH_INVALID' as const, message: 'Invalid email or password.', requestId }, 401);
     if (!parsed.success) return invalid();
 
+    const email = parsed.data.email.trim().toLowerCase();
+    const addr = requestAddress.get(c.req.raw) ?? 'unknown';
+    const idBucket = `pw-login:id:${createHmac('sha256', 'cog-pw-rl').update(email).digest('hex').slice(0, 32)}`;
+    const addrBucket = `pw-login:addr:${createHmac('sha256', 'cog-pw-rl').update(addr).digest('hex').slice(0, 32)}`;
+
+    if (options.rateLimit !== undefined) {
+      const verdicts = await options.rateLimit.limiter.peekMany([
+        { bucket: idBucket, limit: options.rateLimit.limits.signInPerIdentifier },
+        { bucket: addrBucket, limit: options.rateLimit.limits.signInPerAddress },
+      ]);
+      const blocked = verdicts.find((v) => !v.allowed);
+      if (blocked !== undefined) {
+        c.header('Retry-After', String(blocked.retryAfterSeconds));
+        return c.json(
+          { code: 'RATE_LIMITED' as const, message: 'Too many failed sign-in attempts. Please wait and try again.', requestId },
+          429,
+        );
+      }
+    }
+
     const { rows } = await options.pool.query<{
       tenant_id: string;
       principal_id: string;
       external_id: string;
       password_hash: string;
       disabled: boolean;
-    }>('SELECT * FROM identity.resolve_password_principal($1)', [parsed.data.email.trim().toLowerCase()]);
+    }>('SELECT * FROM identity.resolve_password_principal($1)', [email]);
     const row = rows[0];
-    if (row === undefined || row.disabled) return invalid();
-
-    const parts = row.password_hash.split('$');
-    if (parts.length !== 3 || parts[0] !== 'scrypt' || !parts[1] || !parts[2]) return invalid();
-    const expected = Buffer.from(parts[2], 'hex');
-    const actual = scryptSync(parsed.data.password, parts[1], expected.length);
-    if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) return invalid();
+    const ok = verifyPassword(parsed.data.password, row === undefined || row.disabled ? null : row.password_hash);
+    if (!ok || row === undefined || row.disabled) {
+      if (options.rateLimit !== undefined) {
+        await Promise.all([
+          options.rateLimit.limiter.hit(idBucket, options.rateLimit.limits.signInPerIdentifier),
+          options.rateLimit.limiter.hit(addrBucket, options.rateLimit.limits.signInPerAddress),
+        ]);
+      }
+      return invalid();
+    }
 
     const poolDb = {
       async query<R extends Record<string, unknown>>(sql: string, params?: readonly unknown[]): Promise<R[]> {
@@ -584,6 +644,56 @@ export function createApp(options: AppOptions): Hono {
   // entitlement inside the transaction and narrows every read to the vendor or
   // project it names.
   api.route('/portal', portalRoutes({ renders: options.renders, storage: options.storage ?? objectStoreFromEnv({}) }));
+
+  // Authenticated self-service password status & update (strictly scoped to the signed-in caller).
+  // Lets an admin signed in via AUTH_TEST_KEY/SSO set a password without any default/hardcoded password,
+  // and requires `currentPassword` whenever a password is already set.
+  api.get('/auth/password', async (c) => {
+    const ctx = tenantOf(c);
+    const [row] = await txOf(c).query<{ has_password: boolean }>(
+      'SELECT (password_hash IS NOT NULL) AS has_password FROM identity.principals WHERE id = $1 LIMIT 1',
+      [ctx.principal.id],
+    );
+    return c.json({ hasPassword: row?.has_password === true });
+  });
+
+  api.post('/auth/password', async (c) => {
+    const ctx = tenantOf(c);
+    const requestId = requestIdFor(c);
+    const body = await c.req.json().catch(() => null);
+    const schema = z.object({
+      currentPassword: z.string().max(128).optional(),
+      newPassword: z.string().min(8, 'Password must be at least 8 characters.').max(128),
+    });
+    const parsed = schema.safeParse(body);
+    if (!parsed.success) {
+      return c.json(
+        { code: 'VALIDATION_FAILED' as const, message: parsed.error.issues[0]?.message ?? 'Invalid password request.', requestId },
+        400,
+      );
+    }
+
+    const [row] = await txOf(c).query<{ password_hash: string | null }>(
+      'SELECT password_hash FROM identity.principals WHERE id = $1 LIMIT 1',
+      [ctx.principal.id],
+    );
+    if (row === undefined) {
+      return c.json({ code: 'AUTH_INVALID' as const, message: 'Account not found.', requestId }, 404);
+    }
+    if (row.password_hash !== null) {
+      if (!parsed.data.currentPassword || !verifyPassword(parsed.data.currentPassword, row.password_hash)) {
+        return c.json({ code: 'AUTH_INVALID' as const, message: 'Current password is incorrect.', requestId }, 401);
+      }
+    }
+
+    const nextHash = hashPassword(parsed.data.newPassword);
+    await txOf(c).query('SELECT identity.set_principal_password($1, $2, $3)', [
+      ctx.tenantId,
+      ctx.principal.id,
+      nextHash,
+    ]);
+    return c.json({ ok: true });
+  });
 
   // EVERYTHING ELSE IS STAFF ONLY, and the guard is on the sub-app rather than
   // on `api`, so it cannot also apply to the portal above — and so a service
