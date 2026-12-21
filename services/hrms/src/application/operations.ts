@@ -357,13 +357,94 @@ export async function listAttendance(tx: TxLike, workDate?: string) {
   return tx.query(
     `SELECT a.id, a.employee_id AS "employeeId", e.full_name AS "employeeName", e.employee_code AS "employeeCode",
             a.work_date::text AS "workDate", a.status, a.remarks,
-            a.check_in_at::text AS "checkInAt", a.check_out_at::text AS "checkOutAt", a.work_minutes AS "workMinutes"
+            a.check_in_at::text AS "checkInAt", a.check_out_at::text AS "checkOutAt", a.work_minutes AS "workMinutes",
+            a.check_in_lat AS "checkInLat", a.check_in_lng AS "checkInLng",
+            a.check_in_accuracy_m AS "checkInAccuracyM", a.check_in_location AS "checkInLocation",
+            a.check_in_photo AS "checkInPhoto",
+            a.check_out_lat AS "checkOutLat", a.check_out_lng AS "checkOutLng",
+            a.check_out_accuracy_m AS "checkOutAccuracyM", a.check_out_location AS "checkOutLocation",
+            a.check_out_photo AS "checkOutPhoto"
        FROM hrms.attendance_logs a
        JOIN hrms.employees e ON e.tenant_id = a.tenant_id AND e.id = a.employee_id
       WHERE ($1::date IS NULL OR a.work_date = $1::date)
       ORDER BY a.work_date DESC, e.full_name ASC`,
     [workDate ?? null],
   );
+}
+
+export async function punchAttendance(
+  tx: TxLike,
+  ctx: TenantContext,
+  input: {
+    employeeId: string;
+    action: 'in' | 'out';
+    workDate?: string;
+    lat?: number | null;
+    lng?: number | null;
+    accuracyM?: number | null;
+    location?: string;
+    photo?: string | null;
+    remarks?: string;
+  },
+) {
+  const workDate =
+    input.workDate ||
+    new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+  const id = randomUUID();
+  const loc = input.location?.trim() || (input.lat != null && input.lng != null ? `${input.lat.toFixed(5)}, ${input.lng.toFixed(5)}` : '');
+  const photo = input.photo && input.photo.startsWith('data:image/') ? input.photo : null;
+
+  if (input.action === 'in') {
+    const rows = await tx.query(
+      `INSERT INTO hrms.attendance_logs (
+         tenant_id, id, employee_id, work_date, status, check_in_at,
+         check_in_lat, check_in_lng, check_in_accuracy_m, check_in_location, check_in_photo, remarks
+       ) VALUES ($1, $2, $3, $4::date, 'present', now(), $5, $6, $7, $8, $9, $10)
+       ON CONFLICT (tenant_id, employee_id, work_date)
+       DO UPDATE SET
+         status = 'present',
+         check_in_at = COALESCE(hrms.attendance_logs.check_in_at, now()),
+         check_in_lat = COALESCE(EXCLUDED.check_in_lat, hrms.attendance_logs.check_in_lat),
+         check_in_lng = COALESCE(EXCLUDED.check_in_lng, hrms.attendance_logs.check_in_lng),
+         check_in_accuracy_m = COALESCE(EXCLUDED.check_in_accuracy_m, hrms.attendance_logs.check_in_accuracy_m),
+         check_in_location = CASE WHEN EXCLUDED.check_in_location <> '' THEN EXCLUDED.check_in_location ELSE hrms.attendance_logs.check_in_location END,
+         check_in_photo = COALESCE(EXCLUDED.check_in_photo, hrms.attendance_logs.check_in_photo),
+         remarks = CASE WHEN EXCLUDED.remarks <> '' THEN EXCLUDED.remarks ELSE hrms.attendance_logs.remarks END
+       RETURNING id, employee_id AS "employeeId", work_date::text AS "workDate", status,
+                 check_in_at::text AS "checkInAt", check_out_at::text AS "checkOutAt", work_minutes AS "workMinutes",
+                 check_in_lat AS "checkInLat", check_in_lng AS "checkInLng",
+                 check_in_location AS "checkInLocation", check_in_photo AS "checkInPhoto"`,
+      [ctx.tenantId, id, input.employeeId, workDate, input.lat ?? null, input.lng ?? null, input.accuracyM ?? null, loc, photo, input.remarks?.trim() ?? ''],
+    );
+    return rows[0];
+  }
+
+  const rows = await tx.query(
+    `INSERT INTO hrms.attendance_logs (
+       tenant_id, id, employee_id, work_date, status, check_out_at,
+       check_out_lat, check_out_lng, check_out_accuracy_m, check_out_location, check_out_photo, remarks
+     ) VALUES ($1, $2, $3, $4::date, 'present', now(), $5, $6, $7, $8, $9, $10)
+     ON CONFLICT (tenant_id, employee_id, work_date)
+     DO UPDATE SET
+       check_out_at = now(),
+       check_out_lat = COALESCE(EXCLUDED.check_out_lat, hrms.attendance_logs.check_out_lat),
+       check_out_lng = COALESCE(EXCLUDED.check_out_lng, hrms.attendance_logs.check_out_lng),
+       check_out_accuracy_m = COALESCE(EXCLUDED.check_out_accuracy_m, hrms.attendance_logs.check_out_accuracy_m),
+       check_out_location = CASE WHEN EXCLUDED.check_out_location <> '' THEN EXCLUDED.check_out_location ELSE hrms.attendance_logs.check_out_location END,
+       check_out_photo = COALESCE(EXCLUDED.check_out_photo, hrms.attendance_logs.check_out_photo),
+       work_minutes = CASE
+         WHEN hrms.attendance_logs.check_in_at IS NOT NULL
+         THEN GREATEST(0, FLOOR(EXTRACT(EPOCH FROM (now() - hrms.attendance_logs.check_in_at)) / 60)::int)
+         ELSE hrms.attendance_logs.work_minutes
+       END,
+       remarks = CASE WHEN EXCLUDED.remarks <> '' THEN EXCLUDED.remarks ELSE hrms.attendance_logs.remarks END
+     RETURNING id, employee_id AS "employeeId", work_date::text AS "workDate", status,
+               check_in_at::text AS "checkInAt", check_out_at::text AS "checkOutAt", work_minutes AS "workMinutes",
+               check_out_lat AS "checkOutLat", check_out_lng AS "checkOutLng",
+               check_out_location AS "checkOutLocation", check_out_photo AS "checkOutPhoto"`,
+    [ctx.tenantId, id, input.employeeId, workDate, input.lat ?? null, input.lng ?? null, input.accuracyM ?? null, loc, photo, input.remarks?.trim() ?? ''],
+  );
+  return rows[0];
 }
 
 export async function getMonthlyAttendanceSummary(tx: TxLike, periodYm: string) {

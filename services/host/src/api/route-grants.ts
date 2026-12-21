@@ -457,6 +457,7 @@ export const ROUTE_GRANTS: Readonly<Record<string, RouteGrant>> = {
   [`POST ${V}/hrms/comp-off/:id/review`]: m('projects', 'review comp-off requests'),
   [`GET ${V}/hrms/attendance`]: m('projects', 'see attendance'),
   [`POST ${V}/hrms/attendance`]: m('projects', 'mark attendance'),
+  [`POST ${V}/hrms/attendance/punch`]: m('projects', 'punch attendance with photo and location'),
   [`GET ${V}/hrms/attendance/monthly`]: m('projects', 'see monthly attendance'),
   [`POST ${V}/hrms/attendance/monthly/lock`]: m('projects', 'lock monthly attendance'),
   [`GET ${V}/hrms/expenses`]: m('projects', 'see expense claims'),

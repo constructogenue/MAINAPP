@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { formatBasisPoints, paise, parseQuantityToParts, parseWholeNumber, shareBasisPoints } from '@cog/money';
 import {
   hrmsFetch,
@@ -14,6 +14,12 @@ import {
   type MonthlyAttendanceData,
   type ShiftItem,
 } from '../types';
+
+function formatCoord(n: number, decimals = 4): string {
+  const s = String(n);
+  const dot = s.indexOf('.');
+  return dot === -1 ? s : s.slice(0, dot + 1 + decimals);
+}
 
 function attBadge(status: string): string {
   if (status === 'present') return 'erp-badge erp-badge-green';
@@ -40,9 +46,137 @@ export function AttendanceSection({
   onMessage: (m: string) => void;
 }) {
   const [employeeId, setEmployeeId] = useState(employees[0]?.id ?? '');
-  const [workDate, setWorkDate] = useState(new Date().toISOString().slice(0, 10));
+  const [workDate, setWorkDate] = useState(() =>
+    new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date()),
+  );
   const [status, setStatus] = useState('present');
   const [remarks, setRemarks] = useState('');
+
+  // Selfie + GPS Punch state
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const [cameraOn, setCameraOn] = useState(false);
+  const [photo, setPhoto] = useState<string | null>(null);
+  const [geo, setGeo] = useState<{ lat: number; lng: number; accuracyM: number } | null>(null);
+  const [geoBusy, setGeoBusy] = useState(false);
+  const [punchBusy, setPunchBusy] = useState(false);
+  const [previewPhoto, setPreviewPhoto] = useState<string | null>(null);
+
+  function stopCamera() {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+    }
+    setCameraOn(false);
+  }
+
+  async function startCamera() {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: 640, height: 480 } });
+      streamRef.current = stream;
+      setCameraOn(true);
+      requestAnimationFrame(() => {
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          void videoRef.current.play();
+        }
+      });
+    } catch {
+      onMessage('Camera access denied or unavailable. You can use Upload Selfie instead.');
+    }
+  }
+
+  function captureSelfie() {
+    const video = videoRef.current;
+    if (!video) return;
+    const canvas = document.createElement('canvas');
+    const maxW = 480;
+    const rawW = video.videoWidth || 480;
+    const rawH = video.videoHeight || 360;
+    canvas.width = rawW > maxW ? maxW : rawW;
+    canvas.height = rawW > maxW ? ((rawH * maxW) / rawW) | 0 : rawH;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    setPhoto(canvas.toDataURL('image/jpeg', 0.72));
+    stopCamera();
+  }
+
+  function handleFileSelfie(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        const maxW = 480;
+        const rawW = img.width || 480;
+        const rawH = img.height || 360;
+        canvas.width = rawW > maxW ? maxW : rawW;
+        canvas.height = rawW > maxW ? ((rawH * maxW) / rawW) | 0 : rawH;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        setPhoto(canvas.toDataURL('image/jpeg', 0.72));
+      };
+      img.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function captureGps() {
+    if (!navigator.geolocation) {
+      onMessage('Geolocation is not supported in this browser.');
+      return;
+    }
+    setGeoBusy(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setGeo({ lat: pos.coords.latitude, lng: pos.coords.longitude, accuracyM: pos.coords.accuracy | 0 });
+        setGeoBusy(false);
+        onMessage('GPS location captured.');
+      },
+      (err) => {
+        setGeoBusy(false);
+        onMessage(`Location error: ${err.message}`);
+      },
+      { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 },
+    );
+  }
+
+  async function submitPunch(action: 'in' | 'out') {
+    const empId = employeeId || employees[0]?.id;
+    if (!empId) {
+      onMessage('Select an employee first.');
+      return;
+    }
+    setPunchBusy(true);
+    try {
+      await hrmsFetch('/attendance/punch', {
+        method: 'POST',
+        body: JSON.stringify({
+          employeeId: empId,
+          action,
+          workDate,
+          lat: geo?.lat ?? null,
+          lng: geo?.lng ?? null,
+          accuracyM: geo?.accuracyM ?? null,
+          location: geo ? `${formatCoord(geo.lat, 5)}, ${formatCoord(geo.lng, 5)}` : '',
+          photo,
+          remarks,
+        }),
+      });
+      onMessage(action === 'in' ? 'Punched In with photo & location.' : 'Punched Out with photo & location.');
+      setPhoto(null);
+      setRemarks('');
+      await onRefresh();
+    } catch (err) {
+      onMessage((err as Error).message);
+    } finally {
+      setPunchBusy(false);
+    }
+  }
 
   async function mark(ev: React.FormEvent) {
     ev.preventDefault();
@@ -74,6 +208,75 @@ export function AttendanceSection({
     <div className="hrms-stack">
       <section className="erp-card">
         <div className="erp-card-head">
+          <span>Selfie &amp; GPS Punch In / Out</span>
+          {geo && (
+            <a
+              href={`https://maps.google.com/?q=${geo.lat},${geo.lng}`}
+              target="_blank"
+              rel="noreferrer"
+              className="erp-badge erp-badge-green"
+            >
+              GPS: {formatCoord(geo.lat, 4)}, {formatCoord(geo.lng, 4)} (±{geo.accuracyM}m)
+            </a>
+          )}
+        </div>
+        <div className="erp-card-body hrms-stack">
+          <div className="hrms-inline-form">
+            <select className="erp-select" value={employeeId || employees[0]?.id || ''} onChange={(e) => setEmployeeId(e.target.value)}>
+              {employees.map((e) => <option key={e.id} value={e.id}>{e.fullName} ({e.employeeCode})</option>)}
+            </select>
+            <input className="erp-input" placeholder="Site / remarks (optional)" value={remarks} onChange={(e) => setRemarks(e.target.value)} />
+            <button type="button" className="erp-btn" onClick={captureGps} disabled={geoBusy}>
+              {geoBusy ? 'Getting GPS...' : geo ? 'Refresh GPS' : 'Capture GPS'}
+            </button>
+            {!cameraOn ? (
+              <button type="button" className="erp-btn" onClick={startCamera}>Start Camera</button>
+            ) : (
+              <>
+                <button type="button" className="erp-btn erp-btn-primary" onClick={captureSelfie}>Capture Selfie</button>
+                <button type="button" className="erp-btn" onClick={stopCamera}>Stop</button>
+              </>
+            )}
+            <label className="erp-btn" style={{ cursor: 'pointer' }}>
+              Upload Selfie
+              <input type="file" accept="image/*" capture="user" onChange={handleFileSelfie} style={{ display: 'none' }} />
+            </label>
+            <button type="button" className="erp-btn erp-btn-primary" disabled={punchBusy} onClick={() => void submitPunch('in')}>
+              {punchBusy ? 'Saving...' : 'Punch In'}
+            </button>
+            <button type="button" className="erp-btn" disabled={punchBusy} onClick={() => void submitPunch('out')}>
+              Punch Out
+            </button>
+          </div>
+          {(cameraOn || photo) && (
+            <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
+              {cameraOn && (
+                <video ref={videoRef} muted playsInline style={{ width: 220, height: 165, objectFit: 'cover', borderRadius: 8, border: '1px solid var(--neutral-300)' }} />
+              )}
+              {photo && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <img src={photo} alt="Captured selfie" style={{ width: 160, height: 120, objectFit: 'cover', borderRadius: 8, border: '1px solid var(--neutral-300)' }} />
+                  <button type="button" className="erp-btn erp-btn-sm" onClick={() => setPhoto(null)}>Remove Photo</button>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </section>
+
+      {previewPhoto && (
+        <div className="hrms-modal-backdrop" onClick={() => setPreviewPhoto(null)}>
+          <div className="hrms-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 540, textAlign: 'center' }}>
+            <img src={previewPhoto} alt="Attendance selfie" style={{ maxWidth: '100%', maxHeight: '70vh', borderRadius: 8 }} />
+            <div style={{ marginTop: 12 }}>
+              <button type="button" className="erp-btn" onClick={() => setPreviewPhoto(null)}>Close</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <section className="erp-card">
+        <div className="erp-card-head">
           <span>Daily Attendance Log ({attendance.length})</span>
         </div>
         <div className="erp-card-body hrms-stack">
@@ -97,11 +300,11 @@ export function AttendanceSection({
           <div className="erp-table-wrap">
             <table className="erp-table">
               <thead>
-                <tr><th>Date</th><th>Code</th><th>Employee</th><th>Status</th><th>Remarks</th></tr>
+                <tr><th>Date</th><th>Code</th><th>Employee</th><th>Status</th><th>Punch / Location</th><th>Photo</th><th>Remarks</th></tr>
               </thead>
               <tbody>
                 {attendance.length === 0 ? (
-                  <tr><td colSpan={5} style={{ textAlign: 'center', padding: 20, color: 'var(--neutral-600)' }}>No attendance logs yet.</td></tr>
+                  <tr><td colSpan={7} style={{ textAlign: 'center', padding: 20, color: 'var(--neutral-600)' }}>No attendance logs yet.</td></tr>
                 ) : (
                   attendance.slice(0, 40).map((a) => (
                     <tr key={a.id}>
@@ -109,6 +312,49 @@ export function AttendanceSection({
                       <td className="erp-mono">{a.employeeCode}</td>
                       <td><strong>{a.employeeName}</strong></td>
                       <td><span className={attBadge(a.status)}>{a.status.replace('_', ' ')}</span></td>
+                      <td style={{ fontSize: 12 }}>
+                        {a.checkInLat != null && a.checkInLng != null ? (
+                          <a href={`https://maps.google.com/?q=${a.checkInLat},${a.checkInLng}`} target="_blank" rel="noreferrer">
+                            In: {a.checkInLocation || `${formatCoord(a.checkInLat, 4)}, ${formatCoord(a.checkInLng, 4)}`}
+                          </a>
+                        ) : a.checkInAt ? (
+                          <span>In: {a.checkInAt.slice(11, 16)}</span>
+                        ) : (
+                          '—'
+                        )}
+                        {a.checkOutLat != null && a.checkOutLng != null ? (
+                          <div>
+                            <a href={`https://maps.google.com/?q=${a.checkOutLat},${a.checkOutLng}`} target="_blank" rel="noreferrer">
+                              Out: {a.checkOutLocation || `${formatCoord(a.checkOutLat, 4)}, ${formatCoord(a.checkOutLng, 4)}`}
+                            </a>
+                          </div>
+                        ) : a.checkOutAt ? (
+                          <div>Out: {a.checkOutAt.slice(11, 16)}</div>
+                        ) : null}
+                      </td>
+                      <td>
+                        <div style={{ display: 'flex', gap: 4 }}>
+                          {a.checkInPhoto ? (
+                            <img
+                              src={a.checkInPhoto}
+                              alt="In"
+                              title="View check-in selfie"
+                              onClick={() => setPreviewPhoto(a.checkInPhoto ?? null)}
+                              style={{ width: 32, height: 32, objectFit: 'cover', borderRadius: 4, cursor: 'pointer', border: '1px solid var(--neutral-300)' }}
+                            />
+                          ) : null}
+                          {a.checkOutPhoto ? (
+                            <img
+                              src={a.checkOutPhoto}
+                              alt="Out"
+                              title="View check-out selfie"
+                              onClick={() => setPreviewPhoto(a.checkOutPhoto ?? null)}
+                              style={{ width: 32, height: 32, objectFit: 'cover', borderRadius: 4, cursor: 'pointer', border: '1px solid var(--neutral-300)' }}
+                            />
+                          ) : null}
+                          {!a.checkInPhoto && !a.checkOutPhoto ? '—' : null}
+                        </div>
+                      </td>
                       <td>{a.remarks || '—'}</td>
                     </tr>
                   ))

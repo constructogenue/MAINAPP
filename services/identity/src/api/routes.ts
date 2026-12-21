@@ -290,6 +290,49 @@ export function identityRoutes(options: IdentityRoutesOptions = {}): Hono {
     // would be a link that is valid, unexpired, and permanently unredeemable.
     await tx.query('SELECT identity.register_invite($1, $2)', [minted.tokenHash, inviteId]);
 
+    // Dispatch invitation email via Brevo when configured (non-blocking so invite creation still returns URL).
+    let emailSent = false;
+    let emailChannel: 'brevo' | 'none' = 'none';
+    const brevoKey = process.env['BREVO_API_KEY'];
+    const smtpFrom = process.env['SMTP_FROM'];
+    if (brevoKey && smtpFrom) {
+      try {
+        const [tenantRow] = await tx.query<{ legal_name: string }>(
+          `SELECT legal_name FROM tenancy.tenants WHERE id = $1 LIMIT 1`,
+          [ctx.tenantId],
+        );
+        const orgName = tenantRow?.legal_name?.trim() || 'Your Workspace';
+        const esc = (s: string) =>
+          s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
+        const safeName = esc(parsed.data.displayName?.trim() || 'Team Member');
+        const safeOrg = esc(orgName);
+        const safeUrl = esc(minted.url);
+        const safeExp = esc(minted.expiresAt.toISOString().slice(0, 10));
+        const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+          method: 'POST',
+          headers: { 'api-key': brevoKey, 'content-type': 'application/json' },
+          body: JSON.stringify({
+            sender: { name: orgName, email: smtpFrom },
+            to: [{ email: parsed.data.email, name: parsed.data.displayName?.trim() || parsed.data.email }],
+            subject: `You are invited to ${orgName}`,
+            htmlContent: `<div style="font-family:sans-serif;line-height:1.6">
+              <p>Hello ${safeName},</p>
+              <p>You have been invited to join <strong>${safeOrg}</strong>.</p>
+              <p><a href="${safeUrl}" style="display:inline-block;padding:10px 18px;background:#111827;color:#fff;text-decoration:none;border-radius:6px;font-weight:600">Accept Invitation &amp; Set Password</a></p>
+              <p style="font-size:12px;color:#666">Or copy this link into your browser:<br/>${safeUrl}</p>
+              <p style="font-size:12px;color:#666">This link expires on ${safeExp}.</p>
+            </div>`,
+          }),
+        });
+        if (res.ok) {
+          emailSent = true;
+          emailChannel = 'brevo';
+        }
+      } catch {
+        // Invite link is still returned so admin can copy/share manually if relay fails.
+      }
+    }
+
     // The URL is returned ONCE, here, and never readable again — only its hash
     // is stored. Re-issuing means minting a new invite, which is the correct
     // shape for a bearer credential.
@@ -299,6 +342,8 @@ export function identityRoutes(options: IdentityRoutesOptions = {}): Hono {
         kind: parsed.data.kind,
         url: minted.url,
         expiresAt: minted.expiresAt.toISOString(),
+        emailSent,
+        emailChannel,
       },
       201,
     );

@@ -47,6 +47,7 @@ import {
   listShifts,
   lockMonthlyAttendance,
   markAttendance,
+  punchAttendance,
   reviewCompOff,
   reviewExpenseClaim,
   reviewLeave,
@@ -579,6 +580,27 @@ export function hrmsRoutes(options: HrmsRoutesOptions = {}): Hono {
       })
       .parse(await c.req.json());
     const item = await markAttendance(db(c), tenantOf(c), clean(body));
+    return c.json(item, 201);
+  });
+
+  app.post('/attendance/punch', readRole, async (c) => {
+    const parsed = z
+      .object({
+        employeeId: z.string().uuid(),
+        action: z.enum(['in', 'out']),
+        workDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+        lat: z.number().min(-90).max(90).nullable().optional(),
+        lng: z.number().min(-180).max(180).nullable().optional(),
+        accuracyM: z.number().nonnegative().nullable().optional(),
+        location: z.string().max(300).optional(),
+        photo: z.string().max(1_500_000).nullable().optional(),
+        remarks: z.string().max(500).optional(),
+      })
+      .safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) {
+      return c.json({ error: parsed.error.issues[0]?.message ?? 'Invalid punch payload.' }, 400);
+    }
+    const item = await punchAttendance(db(c), tenantOf(c), clean(parsed.data));
     return c.json(item, 201);
   });
 

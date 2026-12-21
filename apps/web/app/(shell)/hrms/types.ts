@@ -193,6 +193,19 @@ export interface AttendanceRow {
   workDate: string;
   status: string;
   remarks: string;
+  checkInAt?: string | null;
+  checkOutAt?: string | null;
+  workMinutes?: number;
+  checkInLat?: number | null;
+  checkInLng?: number | null;
+  checkInAccuracyM?: number | null;
+  checkInLocation?: string;
+  checkInPhoto?: string | null;
+  checkOutLat?: number | null;
+  checkOutLng?: number | null;
+  checkOutAccuracyM?: number | null;
+  checkOutLocation?: string;
+  checkOutPhoto?: string | null;
 }
 
 export interface MonthlyAttendanceData {

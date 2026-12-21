@@ -504,6 +504,7 @@ export const ROUTE_PROJECTS: Readonly<Record<string, ProjectShape>> = {
   [`POST ${V}/hrms/comp-off/:id/review`]: firm('HRMS comp-off requests'),
   [`GET ${V}/hrms/attendance`]: firm('HRMS attendance'),
   [`POST ${V}/hrms/attendance`]: firm('HRMS attendance'),
+  [`POST ${V}/hrms/attendance/punch`]: firm('HRMS attendance'),
   [`GET ${V}/hrms/attendance/monthly`]: firm('HRMS monthly attendance'),
   [`POST ${V}/hrms/attendance/monthly/lock`]: firm('HRMS monthly attendance'),
   [`GET ${V}/hrms/expenses`]: firm('HRMS expense claims'),
