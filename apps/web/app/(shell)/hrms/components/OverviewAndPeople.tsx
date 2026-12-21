@@ -379,7 +379,7 @@ export function DirectorySection({ employees, departments, shifts, onRefresh, on
   }
 
   const [invitingId, setInvitingId] = useState<string | null>(null);
-  const [inviteRole, setInviteRole] = useState<string>('engineer');
+  const [inviteRole, setInviteRole] = useState<string>('hrms_only');
 
   async function handleSendInvite(e: Employee) {
     if (invitingId) return;
@@ -396,7 +396,7 @@ export function DirectorySection({ employees, departments, shifts, onRefresh, on
           email: e.workEmail.trim().toLowerCase(),
           displayName: e.fullName,
           kind: 'staff',
-          roles: [inviteRole],
+          roles: inviteRole === 'hrms_only' ? [] : [inviteRole],
         }),
       });
       const out = (await res.json().catch(() => ({}))) as {
@@ -482,6 +482,7 @@ export function DirectorySection({ employees, departments, shifts, onRefresh, on
             <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
               <span className="erp-sub" style={{ margin: 0 }}>Invite Role:</span>
               <select className="erp-select" style={{ width: 'auto' }} value={inviteRole} onChange={(e) => setInviteRole(e.target.value)}>
+                <option value="hrms_only">HRMS Only (Employee Self-Service)</option>
                 <option value="engineer">Engineer</option>
                 <option value="site">Site Team</option>
                 <option value="designer">Designer</option>
