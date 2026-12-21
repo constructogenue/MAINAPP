@@ -378,6 +378,50 @@ export function DirectorySection({ employees, departments, shifts, onRefresh, on
     }
   }
 
+  async function handleSendInvite(e: Employee) {
+    if (!e.workEmail || !e.workEmail.includes('@')) {
+      onMessage(`Add a valid work email for ${e.fullName} before sending an invite.`);
+      return;
+    }
+    try {
+      const res = await fetch('/api/erp/identity/invites', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          email: e.workEmail.trim().toLowerCase(),
+          displayName: e.fullName,
+          kind: 'staff',
+          roles: ['engineer'],
+        }),
+      });
+      const out = (await res.json().catch(() => ({}))) as {
+        message?: string;
+        error?: string;
+        url?: string;
+        emailSent?: boolean;
+        emailChannel?: string;
+      };
+      if (!res.ok) {
+        onMessage(out.message || out.error || 'Could not send invitation.');
+        return;
+      }
+      if (out.emailSent) {
+        onMessage(`Invitation email sent to ${e.workEmail} (${out.emailChannel || 'brevo'}).`);
+      } else if (out.url) {
+        try {
+          await navigator.clipboard.writeText(out.url);
+          onMessage(`Invite link created & copied for ${e.workEmail}: ${out.url}`);
+        } catch {
+          onMessage(`Invite link created for ${e.workEmail}: ${out.url}`);
+        }
+      } else {
+        onMessage(`Invite created for ${e.workEmail}.`);
+      }
+    } catch (err) {
+      onMessage((err as Error).message || 'Network error sending invite.');
+    }
+  }
+
   async function handleSeparate(e: Employee) {
     const exitDate = window.prompt(`Enter exit date (YYYY-MM-DD) for ${e.fullName}:`, new Date().toISOString().slice(0, 10));
     if (!exitDate) return;
@@ -492,6 +536,9 @@ export function DirectorySection({ employees, departments, shifts, onRefresh, on
                       <td>{e.dateOfJoining || '—'}</td>
                       <td><span className={empBadgeClass(e.employmentStatus)}>{e.employmentStatus.replace('_', ' ')}</span></td>
                       <td className="hrms-actions-cell" onClick={(ev) => ev.stopPropagation()}>
+                        {e.employmentStatus !== 'separated' && e.workEmail ? (
+                          <button type="button" className="erp-btn erp-btn-primary erp-btn-sm" onClick={() => void handleSendInvite(e)}>Send Invite</button>
+                        ) : null}
                         <button type="button" className="erp-btn erp-btn-sm" onClick={() => startEdit(e)}>Edit</button>
                         {e.employmentStatus !== 'separated' && (
                           <button type="button" className="erp-btn erp-btn-sm" onClick={() => void handleSeparate(e)}>Separate</button>
@@ -545,6 +592,9 @@ export function DirectorySection({ employees, departments, shifts, onRefresh, on
               <span className={empBadgeClass(selectedEmp.employmentStatus)}>{selectedEmp.employmentStatus}</span>
               <span className="erp-badge erp-badge-blue">{selectedEmp.workMode}</span>
               <span className="erp-badge erp-badge-gray">{selectedEmp.employmentType.replace('_', ' ')}</span>
+              {selectedEmp.employmentStatus !== 'separated' && selectedEmp.workEmail ? (
+                <button type="button" className="erp-btn erp-btn-primary erp-btn-sm" onClick={() => void handleSendInvite(selectedEmp)}>Send Invite Email</button>
+              ) : null}
             </div>
 
             <div className="hrms-kv-grid">
