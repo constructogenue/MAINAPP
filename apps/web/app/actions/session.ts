@@ -28,6 +28,23 @@ export interface SignInState {
   readonly error: string | null;
 }
 
+async function landingPathFor(token: string, fallback: string): Promise<string> {
+  if (fallback !== '/') return fallback;
+  try {
+    const res = await fetch(`${apiBaseUrl()}/api/v1/identity/me/entitlements`, {
+      headers: { authorization: `Bearer ${token}`, ...(await thisBrowser()) },
+      cache: 'no-store',
+    });
+    if (!res.ok) return fallback;
+    const ent = (await res.json()) as { modules?: string[] };
+    const mods = new Set(ent.modules ?? []);
+    const hasErp = ['projects', 'crm', 'purchase_orders', 'payments', 'client_billing', 'operations', 'vendors'].some((m) => mods.has(m));
+    return hasErp ? '/' : '/my-hrms';
+  } catch {
+    return fallback;
+  }
+}
+
 export async function signInWithPassword(_previous: SignInState, form: FormData): Promise<SignInState> {
   const email = String(form.get('email') ?? '').trim().toLowerCase();
   const password = String(form.get('password') ?? '');
@@ -60,7 +77,7 @@ export async function signInWithPassword(_previous: SignInState, form: FormData)
   }
   const store = await cookies();
   store.set(THIS_SESSION, out.token, { ...SESSION_COOKIE_OPTIONS, expires: new Date(out.expiresAt) });
-  redirect(asked.path);
+  redirect(await landingPathFor(out.token, asked.path));
 }
 
 export async function acceptInviteWithPassword(_previous: SignInState, form: FormData): Promise<SignInState> {
@@ -89,7 +106,7 @@ export async function acceptInviteWithPassword(_previous: SignInState, form: For
 
   const store = await cookies();
   store.set(THIS_SESSION, out.token, { ...SESSION_COOKIE_OPTIONS, expires: new Date(out.expiresAt) });
-  redirect('/');
+  redirect(await landingPathFor(out.token, '/'));
 }
 
 export async function setAccountPassword(form: FormData): Promise<{ ok: boolean; error?: string }> {
@@ -184,7 +201,7 @@ export async function signIn(_previous: SignInState, form: FormData): Promise<Si
 
   const store = await cookies();
   store.set(THIS_SESSION, session.data.token, { ...SESSION_COOKIE_OPTIONS, expires: new Date(session.data.expiresAt) });
-  redirect(asked.path);
+  redirect(await landingPathFor(session.data.token, asked.path));
 }
 
 export async function signOut(): Promise<void> {

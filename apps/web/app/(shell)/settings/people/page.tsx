@@ -121,7 +121,7 @@ export default async function PeoplePage({
                         </td>
                         <td data-p="3" data-label="May do (tenant-wide)">
                           {person.roles.length === 0 ? (
-                            <span className="muted">No role — entitled to nothing</span>
+                            <Pill tone="ok">HRMS Only (Self-Service)</Pill>
                           ) : (
                             person.roles.map((role) => (
                               <Pill key={role} tone="idle">
