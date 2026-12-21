@@ -160,9 +160,9 @@ export async function ClientBillingList({ params: raw, project, base }: { params
     summary === null
       ? undefined
       : docTypeFilter === 'quote'
-        ? <>commercial quotations sent to clients · {list.kind === 'ok' ? list.data.items.length : 0} shown</>
+        ? <>commercial quotations sent to clients · {list.kind === 'ok' ? list.data.count : 0} total</>
         : docTypeFilter === 'proforma'
-          ? <>proforma invoices for advance &amp; milestone collections · {list.kind === 'ok' ? list.data.items.length : 0} shown</>
+          ? <>proforma invoices for advance &amp; milestone collections · {list.kind === 'ok' ? list.data.count : 0} total</>
           : isInflowsTab
             ? <>client receipts and advance inflows · {summary.openCount} open invoices</>
             : <>tax invoices, receipts, and what is still due · {summary.openCount} open</>;
@@ -377,7 +377,7 @@ export async function ClientBillingList({ params: raw, project, base }: { params
         </Section>
       ) : null}
 
-      {docTypeFilter === '' && !isInflowsTab ? (
+      {BASE === '/money/client-billing' && !isInflowsTab ? (
         <div className="pts-pills" style={{ marginBottom: 14, width: 'fit-content' }}>
           {[
             { val: undefined, label: 'All Documents' },

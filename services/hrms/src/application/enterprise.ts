@@ -422,7 +422,7 @@ export async function saveHrmsSettings(
     [
       ctx.tenantId,
       id,
-      input.companyDisplayName?.trim() || 'The Parallel Space Private Limited',
+      input.companyDisplayName?.trim() || 'Company Workspace',
       input.pfEmployerPct ?? 12,
       input.pfEmployeePct ?? 12,
       input.esicEnabled ?? true,

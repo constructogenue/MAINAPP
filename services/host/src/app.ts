@@ -6,7 +6,7 @@ import { idempotency } from './idempotency.js';
 import { limitBody } from './body-limit.js';
 import { limitInvitesCreated, recordAddress, requestAddress, type RateLimiter, type RateLimits } from './rate-limit.js';
 import type pg from 'pg';
-import { createLogger, databaseCheck, liveness, defaultTracer, identify, objectStoreFromEnv, isFault, recordFailure, SpanKind, SpanStatusCode, CTX_TENANT, CTX_TRACE_ID, readiness, systemContext, tenantMiddleware, toErrorResponse, txOf, withTenant, type Logger, type ObjectStore, type PrincipalResolver, type Tracer, requestIdFor, SAFE_MESSAGES } from '@cog/service-kit';
+import { createLogger, databaseCheck, liveness, defaultTracer, identify, objectStoreFromEnv, isFault, recordFailure, SpanKind, SpanStatusCode, CTX_TENANT, CTX_TRACE_ID, readiness, systemContext, tenantMiddleware, tenantOf, toErrorResponse, txOf, withTenant, type Logger, type ObjectStore, type PrincipalResolver, type Tracer, requestIdFor, SAFE_MESSAGES } from '@cog/service-kit';
 import {
   projectRoutes,
   clientRoutes,
@@ -30,7 +30,7 @@ import {
   commandCentreRoutes,
 } from '@cog/projects';
 import { hrmsRoutes } from '@cog/hrms';
-import { identityRoutes } from '@cog/identity';
+import { identityRoutes, loadEntitlements, loadPrincipalRoles } from '@cog/identity';
 import { siteopsRoutes, dprSyncRoutes } from '@cog/siteops';
 import { moduleEnabled, tenancyRoutes, type OptionalModuleKey } from '@cog/tenancy';
 import { workflowRoutes, escalationRoutes } from '@cog/workflow';
@@ -623,7 +623,17 @@ export function createApp(options: AppOptions): Hono {
   internal.route('/tenancy', tenancyRoutes());
   internal.route('/finance', financeRoutes());
   internal.route('/finance', ocrBillRoutes());
-  internal.route('/hrms', hrmsRoutes());
+  internal.route(
+    '/hrms',
+    hrmsRoutes({
+      canReadPayroll: async (c) => {
+        const tx = txOf(c);
+        const roles = await loadPrincipalRoles(tx, tenantOf(c).principal.id);
+        const { modules, actions } = await loadEntitlements(tx, roles);
+        return modules.includes('payments') && actions.includes('approve_payment');
+      },
+    }),
+  );
   // Composition: the approval engine is workflow's, the aggregate is
   // procurement's, and only the host may import both (M1/D5).
   internal.route('/', approvalRoutes());

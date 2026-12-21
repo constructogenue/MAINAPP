@@ -235,7 +235,7 @@ export default function HrmsPage() {
           <span className="hrms-eyebrow">People · Time · Payroll · Compliance</span>
           <h1 className="erp-title">HRMS & Workforce Suite</h1>
           <p className="erp-sub">
-            {settings?.companyDisplayName || 'The Parallel Space Private Limited'} · {employees.length} employees · {departments.length} departments
+            {settings?.companyDisplayName || 'Company Workspace'} · {employees.length} employees · {departments.length} departments
           </p>
         </div>
         <div className="erp-actions">

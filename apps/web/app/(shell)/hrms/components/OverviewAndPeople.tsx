@@ -875,9 +875,9 @@ export function LettersSection({
 }) {
   const [employeeId, setEmployeeId] = useState(employees[0]?.id ?? '');
   const [letterType, setLetterType] = useState('Offer Letter');
-  const [subject, setSubject] = useState('Offer of Employment — The Parallel Space Private Limited');
+  const [subject, setSubject] = useState('Offer of Employment');
   const [bodyMarkdown, setBodyMarkdown] = useState(
-    'Dear Team Member,\n\nWe are pleased to issue this official HR communication regarding your association with The Parallel Space Private Limited.\n\nWarm regards,\nHuman Resources',
+    'Dear Team Member,\n\nWe are pleased to issue this official HR communication regarding your association with the organisation.\n\nWarm regards,\nHuman Resources',
   );
   const [preview, setPreview] = useState<HrLetter | null>(null);
 
@@ -965,8 +965,8 @@ export function LettersSection({
           <div className="hrms-modal" onClick={(e) => e.stopPropagation()}>
             <div className="hrms-section-head">
               <div>
-                <strong>THE PARALLEL SPACE PRIVATE LIMITED</strong>
-                <div className="erp-sub" style={{ margin: 0 }}>CIN: U74102UW2026PTC262271 · Ref: {preview.referenceNo} · Date: {preview.issuedDate}</div>
+                <strong>Official HR Communication</strong>
+                <div className="erp-sub" style={{ margin: 0 }}>Ref: {preview.referenceNo} · Date: {preview.issuedDate}</div>
               </div>
               <div className="hrms-inline-actions">
                 <button type="button" className="erp-btn erp-btn-primary erp-btn-sm" onClick={() => window.print()}>Print</button>

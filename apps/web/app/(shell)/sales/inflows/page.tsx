@@ -36,25 +36,37 @@ export default function ClientInflowsPage() {
 
   const loadInflows = useCallback(async (pid: string) => {
     if (!pid) return;
-    const res = await fetch(`/api/erp/money/projects/${pid}/inflows`);
-    if (res.ok) {
-      const data = await res.json();
-      setInflows(data.items ?? []);
-      setTotalAmount(data.totalAmount ?? '0');
+    try {
+      const res = await fetch(`/api/erp/money/projects/${pid}/inflows`);
+      if (res.ok) {
+        const data = await res.json();
+        setInflows(data.items ?? []);
+        setTotalAmount(data.totalAmount ?? '0');
+      } else {
+        setMsg('Could not load client inflows for this project.');
+      }
+    } catch {
+      setMsg('Network error loading client inflows.');
     }
   }, []);
 
   useEffect(() => {
     void (async () => {
-      const res = await fetch('/api/erp/projects?limit=100');
-      if (res.ok) {
-        const data = await res.json();
-        const items: ProjectItem[] = data.items ?? [];
-        setProjects(items);
-        if (items[0]) {
-          setProjectId(items[0].id);
-          await loadInflows(items[0].id);
+      try {
+        const res = await fetch('/api/erp/projects?limit=100');
+        if (res.ok) {
+          const data = await res.json();
+          const items: ProjectItem[] = data.items ?? [];
+          setProjects(items);
+          if (items[0]) {
+            setProjectId(items[0].id);
+            await loadInflows(items[0].id);
+          }
+        } else {
+          setMsg('Could not load projects.');
         }
+      } catch {
+        setMsg('Network error loading projects.');
       }
     })();
   }, [loadInflows]);

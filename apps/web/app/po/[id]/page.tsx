@@ -102,8 +102,8 @@ export default async function PurchaseOrderPrintPage({
   const vendor = vendorRes.kind === 'ok' ? vendorRes.data : null;
   const project = projectRes && projectRes.kind === 'ok' ? projectRes.data : null;
   const company = companyRes.kind === 'ok' ? companyRes.data : null;
-  const firmName = tenantRes.kind === 'ok' ? tenantRes.data.legalName : 'THE PARALLEL SPACE PRIVATE LIMITED';
-  const registeredAddress = company?.address?.trim() || 'G-04, Ground Floor, Plot No-41, Block-B, Sector-63, Noida - 201301';
+  const firmName = tenantRes.kind === 'ok' ? tenantRes.data.legalName : 'Company';
+  const registeredAddress = company?.address?.trim() || '';
 
   return (
     <div className="po-sheet-page">
@@ -114,30 +114,11 @@ export default async function PurchaseOrderPrintPage({
 
         <header className="po-header">
           <div className="po-brand-block">
-            <div className="po-brand-lockup" aria-label="The Parallel Space">
-              <svg width="26" height="44" viewBox="0 0 26 44" aria-hidden="true">
-                <rect x="2" y="2" width="5" height="40" fill="#292820" />
-                <rect x="12" y="2" width="5" height="40" fill="#B99C6C" />
-              </svg>
-              <div className="po-brand-stack">
-                <span>THE</span>
-                <span>PARALLEL</span>
-                <span>SPACE</span>
-              </div>
-            </div>
             <div>
               <h1 className="po-company-name">{firmName}</h1>
               <div className="po-company-meta">
-                <div>{registeredAddress}</div>
-                <div>
-                  <span><strong>Phone:</strong> +91 8368239112</span>
-                  {' · '}
-                  <span><strong>Email:</strong> business@theparallelspace.in</span>
-                  {' · '}
-                  <span><strong>Web:</strong> https://theparallelspace.in</span>
-                </div>
+                {registeredAddress ? <div>{registeredAddress}</div> : null}
                 <div className="po-tax-ids">
-                  <span><strong>CIN:</strong> U74102UW2026PTC262271</span>
                   {company?.gstin ? <span><strong>GSTIN:</strong> {company.gstin}</span> : null}
                   {company?.pan ? <span><strong>PAN:</strong> {company.pan}</span> : null}
                 </div>

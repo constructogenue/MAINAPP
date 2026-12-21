@@ -4779,7 +4779,7 @@ table.tbl td.row-kebab { display: none; }
     left: 0;
     right: 0;
     bottom: 0;
-    z-index: 25;
+    z-index: 18;
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: var(--space-025);

@@ -81,9 +81,17 @@ export default function CommandCentrePage() {
   }, []);
 
   async function runSweep() {
-    const res = await fetch('/api/erp/workflow/escalations/sweep', { method: 'POST' });
-    const out = await res.json();
-    setSweepMsg(`Escalation sweep complete: scanned ${out.scanned ?? 0} delayed activities, dispatched ${out.sent ?? 0} alerts.`);
+    try {
+      const res = await fetch('/api/erp/workflow/escalations/sweep', { method: 'POST' });
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setSweepMsg(out.message || out.error || 'Escalation sweep failed.');
+        return;
+      }
+      setSweepMsg(`Escalation sweep complete: scanned ${out.scanned ?? 0} delayed activities, dispatched ${out.sent ?? 0} alerts.`);
+    } catch {
+      setSweepMsg('Network error running escalation sweep.');
+    }
   }
 
   if (error) {

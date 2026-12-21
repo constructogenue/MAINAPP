@@ -306,8 +306,8 @@ export function PayrollSection({
           <div className="hrms-modal" onClick={(e) => e.stopPropagation()}>
             <div className="hrms-section-head">
               <div>
-                <strong>THE PARALLEL SPACE PRIVATE LIMITED</strong>
-                <div className="erp-sub" style={{ margin: 0 }}>CIN: U74102UW2026PTC262271 · Payslip for {previewSlip.periodYm}</div>
+                <strong>Salary Slip</strong>
+                <div className="erp-sub" style={{ margin: 0 }}>Payslip for {previewSlip.periodYm}</div>
               </div>
               <div className="hrms-inline-actions">
                 <button type="button" className="erp-btn erp-btn-primary erp-btn-sm" onClick={() => window.print()}>Print Payslip</button>
@@ -991,7 +991,7 @@ export function AnnouncementsAndSettingsSection({
   const [body, setBody] = useState('');
   const [isPinned, setIsPinned] = useState(false);
 
-  const [companyName, setCompanyName] = useState(settings?.companyDisplayName ?? 'The Parallel Space Private Limited');
+  const [companyName, setCompanyName] = useState(settings?.companyDisplayName ?? '');
   const [pfEr, setPfEr] = useState(settings?.pfEmployerPct ?? '12');
   const [pfEe, setPfEe] = useState(settings?.pfEmployeePct ?? '12');
   const [workingDays, setWorkingDays] = useState(String(settings?.workingDaysPerMonth ?? 26));

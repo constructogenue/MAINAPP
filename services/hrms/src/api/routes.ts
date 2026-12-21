@@ -95,6 +95,7 @@ import {
 export interface HrmsRoutesOptions {
   readonly readRole?: MiddlewareHandler;
   readonly manageHrRole?: MiddlewareHandler;
+  readonly canReadPayroll?: (c: Context) => Promise<boolean>;
   readonly logger?: Logger;
 }
 
@@ -117,6 +118,7 @@ export function hrmsRoutes(options: HrmsRoutesOptions = {}): Hono {
     const date = c.req.query('date') ?? new Date().toISOString().slice(0, 10);
     const periodYm = c.req.query('periodYm') ?? new Date().toISOString().slice(0, 7);
     const tx = db(c);
+    const mayPayroll = options.canReadPayroll ? await options.canReadPayroll(c) : true;
     const [
       kpis,
       absentRows,
@@ -164,11 +166,11 @@ export function hrmsRoutes(options: HrmsRoutesOptions = {}): Hono {
       listCompOffRequests(tx),
       listAttendance(tx),
       getMonthlyAttendanceSummary(tx, periodYm),
-      listSalaryStructures(tx),
-      listPayrollAdjustments(tx, periodYm),
-      listPayslips(tx, { periodYm }),
-      listTaxDeclarations(tx),
-      listFnfSettlements(tx),
+      mayPayroll ? listSalaryStructures(tx) : Promise.resolve([]),
+      mayPayroll ? listPayrollAdjustments(tx, periodYm) : Promise.resolve([]),
+      mayPayroll ? listPayslips(tx, { periodYm }) : Promise.resolve([]),
+      mayPayroll ? listTaxDeclarations(tx) : Promise.resolve([]),
+      mayPayroll ? listFnfSettlements(tx) : Promise.resolve([]),
       listExpenseClaims(tx),
       listLoansAdvances(tx),
       getEmployeePerformance(tx),
