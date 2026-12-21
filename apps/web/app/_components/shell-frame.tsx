@@ -106,6 +106,9 @@ export function ShellFrame({
   // the address names one by `?projectId=` (N-18), and the shell takes it only when it is one of these projects, so there it
   // is the project or the firm and never held; read as the sidebar, the bar, the switcher and the search read it
   const projectId = shellProjectIdOf(pathname, search, projects);
+  const isHrmsOnly = !['projects', 'crm', 'purchase_orders', 'payments', 'client_billing', 'operations', 'vendors'].some((m) =>
+    who.modules.includes(m),
+  );
   const [hrmsOpen, setHrmsOpen] = useState(false);
 
   useEffect(() => {
@@ -131,15 +134,15 @@ export function ShellFrame({
         Skip to content
       </a>
       <TopBar
-        projects={projects}
-        switcher={<ScopeSwitcher projects={projects} mine={mine} recent={recent} held={held} />}
-        search={<Search projects={projects} singleKey={singleKey} terms={terms} />}
+        projects={isHrmsOnly ? [] : projects}
+        switcher={isHrmsOnly ? null : <ScopeSwitcher projects={projects} mine={mine} recent={recent} held={held} />}
+        search={isHrmsOnly ? null : <Search projects={projects} singleKey={singleKey} terms={terms} />}
         tenantName={tenantName}
         demo={demo}
         unread={unread}
         inbox={inbox}
-        history={history}
-        quickCreate={quickCreate}
+        history={isHrmsOnly ? [] : history}
+        quickCreate={isHrmsOnly ? null : quickCreate}
         who={person}
         // the gear leads to the Settings hub, which answers to `manage_settings` (`lib/routes.ts`): drawn for who holds it
         settings={who.actions.includes('manage_settings')}
@@ -188,26 +191,41 @@ export function ShellFrame({
       </div>
       {menu ? <div className="scrim" aria-hidden="true" onClick={() => setMenu(false)} /> : null}
       <nav className="mobile-dock" aria-label="Mobile navigation">
-        <Link className="mobile-dock-item" href="/" {...(pathname === '/' ? { 'aria-current': 'page' as const } : {})}>
-          <Icon name="home" />
-          <span>Today</span>
-        </Link>
-        <Link className="mobile-dock-item" href="/projects" {...(pathname === '/projects' || pathname.startsWith('/projects/') ? { 'aria-current': 'page' as const } : {})}>
-          <Icon name="projects" />
-          <span>Projects</span>
-        </Link>
-        <Link className="mobile-dock-item" href="/purchase-orders" {...(pathname === '/purchase-orders' || pathname.startsWith('/purchase-orders/') ? { 'aria-current': 'page' as const } : {})}>
-          <Icon name="cart" />
-          <span>Orders</span>
-        </Link>
-        <Link className="mobile-dock-item" href="/money/payments" {...(pathname === '/money/payments' || pathname.startsWith('/money/payments/') ? { 'aria-current': 'page' as const } : {})}>
-          <Icon name="rupee" />
-          <span>Payments</span>
-        </Link>
-        <button type="button" className="mobile-dock-item" aria-expanded={menu} onClick={() => setMenu((m) => !m)}>
-          <Icon name={menu ? 'x' : 'menu'} />
-          <span>Menu</span>
-        </button>
+        {isHrmsOnly ? (
+          <>
+            <Link className="mobile-dock-item" href="/my-hrms" {...(pathname === '/my-hrms' ? { 'aria-current': 'page' as const } : {})}>
+              <Icon name="users" />
+              <span>My HRMS</span>
+            </Link>
+            <Link className="mobile-dock-item" href="/notifications" {...(pathname === '/notifications' ? { 'aria-current': 'page' as const } : {})}>
+              <Icon name="bell" />
+              <span>Notices</span>
+            </Link>
+          </>
+        ) : (
+          <>
+            <Link className="mobile-dock-item" href="/" {...(pathname === '/' ? { 'aria-current': 'page' as const } : {})}>
+              <Icon name="home" />
+              <span>Today</span>
+            </Link>
+            <Link className="mobile-dock-item" href="/projects" {...(pathname === '/projects' || pathname.startsWith('/projects/') ? { 'aria-current': 'page' as const } : {})}>
+              <Icon name="projects" />
+              <span>Projects</span>
+            </Link>
+            <Link className="mobile-dock-item" href="/purchase-orders" {...(pathname === '/purchase-orders' || pathname.startsWith('/purchase-orders/') ? { 'aria-current': 'page' as const } : {})}>
+              <Icon name="cart" />
+              <span>Orders</span>
+            </Link>
+            <Link className="mobile-dock-item" href="/money/payments" {...(pathname === '/money/payments' || pathname.startsWith('/money/payments/') ? { 'aria-current': 'page' as const } : {})}>
+              <Icon name="rupee" />
+              <span>Payments</span>
+            </Link>
+            <button type="button" className="mobile-dock-item" aria-expanded={menu} onClick={() => setMenu((m) => !m)}>
+              <Icon name={menu ? 'x' : 'menu'} />
+              <span>Menu</span>
+            </button>
+          </>
+        )}
       </nav>
       <KeyboardHelp ref={help} singleKey={singleKey} />
       {hrmsOpen ? (
