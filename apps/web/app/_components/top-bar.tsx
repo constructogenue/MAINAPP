@@ -85,13 +85,41 @@ export function TopBar({
       >
         <Icon name={menuOpen ? 'x' : 'menu'} />
       </button>
-      <Link className="brand-bar" href="/" aria-label="Construct-O-Genie, home">
-        <span className="mark" aria-hidden="true">
-          <Icon name="mark" />
+      <Link className="brand-bar" href="/" aria-label={`${tenantName}, home`} title={tenantName}>
+        <span
+          className="mark"
+          aria-hidden="true"
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            fontWeight: 700,
+            fontSize: 11,
+            letterSpacing: '0.04em',
+            borderRadius: 6,
+          }}
+        >
+          {tenantName
+            .split(/\s+/)
+            .filter(Boolean)
+            .slice(0, 2)
+            .map((w) => w[0]?.toUpperCase() ?? '')
+            .join('') || 'CG'}
         </span>
-        <span className="brand-t">Construct-O-Genie</span>
+        <span
+          className="brand-t"
+          style={{
+            maxWidth: 165,
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            whiteSpace: 'nowrap',
+          }}
+        >
+          {tenantName}
+        </span>
       </Link>
       {switcher}
+      {switcher !== null ? (
       <Popover
         className="history-wrap"
         button={(open, toggle) => (
@@ -123,6 +151,7 @@ export function TopBar({
           )}
         </div>
       </Popover>
+      ) : null}
       {search}
       <span className="spacer" />
       {demo ? (
@@ -131,9 +160,8 @@ export function TopBar({
           <span className="demo-t">Demo organisation</span>
         </span>
       ) : null}
-      <span className="tenant" title="The organisation signed in">
-        {tenantName}
-      </span>
+      {quickCreate !== null ? (
+      <>
       <span className="bar-div" role="presentation" />
       <Popover
         className="new-wrap"
@@ -169,6 +197,8 @@ export function TopBar({
           )}
         </div>
       </Popover>
+      </>
+      ) : null}
       {inbox === null ? (
         <NotificationBell count={unread} href="/notifications" />
       ) : (

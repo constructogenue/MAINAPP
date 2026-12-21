@@ -163,6 +163,18 @@ export function ShellFrame({
             </Suspense>
             {children}
             <InstallPwa />
+            <footer
+              style={{
+                marginTop: 28,
+                padding: '10px 16px 18px',
+                textAlign: 'center',
+                fontSize: 11,
+                letterSpacing: '0.03em',
+                opacity: 0.55,
+              }}
+            >
+              Powered by Construct-O-Genie
+            </footer>
           </main>
         </div>
         <div
