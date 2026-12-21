@@ -102,7 +102,12 @@ function configReaderFor(c: Context, portalOrigin?: string): TenantConfigReader 
       const rows = await txOf(c).query<{ app_origin: string | null }>(
         `SELECT app_origin FROM tenancy.tenants LIMIT 1`,
       );
-      return rows[0]?.app_origin ?? null;
+      const dbOrigin = rows[0]?.app_origin?.trim() || null;
+      const envOrigin = process.env['APP_ORIGIN']?.trim() || null;
+      if (envOrigin && (!dbOrigin || dbOrigin.includes('.vercel.app') || dbOrigin.includes('localhost'))) {
+        return envOrigin;
+      }
+      return dbOrigin ?? envOrigin;
     },
   };
 }

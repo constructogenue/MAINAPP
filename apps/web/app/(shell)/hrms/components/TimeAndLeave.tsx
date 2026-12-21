@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { formatBasisPoints, paise, parseQuantityToParts, parseWholeNumber, shareBasisPoints } from '@cog/money';
 import {
   hrmsFetch,
@@ -69,6 +69,15 @@ export function AttendanceSection({
     }
     setCameraOn(false);
   }
+
+  useEffect(() => {
+    return () => {
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((t) => t.stop());
+        streamRef.current = null;
+      }
+    };
+  }, []);
 
   async function startCamera() {
     try {

@@ -392,7 +392,10 @@ export async function punchAttendance(
     new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
   const id = randomUUID();
   const loc = input.location?.trim() || (input.lat != null && input.lng != null ? `${input.lat.toFixed(5)}, ${input.lng.toFixed(5)}` : '');
-  const photo = input.photo && input.photo.startsWith('data:image/') ? input.photo : null;
+  const photo =
+    input.photo && /^data:image\/(jpeg|jpg|png|webp);base64,/i.test(input.photo)
+      ? input.photo
+      : null;
 
   if (input.action === 'in') {
     const rows = await tx.query(
