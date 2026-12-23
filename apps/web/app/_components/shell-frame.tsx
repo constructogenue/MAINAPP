@@ -205,9 +205,13 @@ export function ShellFrame({
       <nav className="mobile-dock" aria-label="Mobile navigation">
         {isHrmsOnly ? (
           <>
-            <Link className="mobile-dock-item" href="/my-hrms" {...(pathname === '/my-hrms' ? { 'aria-current': 'page' as const } : {})}>
+            <Link
+              className="mobile-dock-item"
+              href={who.modules.includes('hrms') ? '/hrms' : '/my-hrms'}
+              {...(pathname === '/my-hrms' || pathname === '/hrms' ? { 'aria-current': 'page' as const } : {})}
+            >
               <Icon name="users" />
-              <span>My HRMS</span>
+              <span>{who.modules.includes('hrms') ? 'HRMS' : 'My HRMS'}</span>
             </Link>
             <Link className="mobile-dock-item" href="/notifications" {...(pathname === '/notifications' ? { 'aria-current': 'page' as const } : {})}>
               <Icon name="bell" />

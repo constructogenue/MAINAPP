@@ -20,13 +20,14 @@ export function RouteGate({ entitled, read, children }: { entitled: Entitled; re
   const router = useRouter();
   const rule = matchRoute(pathname);
   const reach = rule === undefined || !read ? null : outOfReach(rule, entitled);
-  // An HRMS-only employee (no dashboard/ERP module) landing on `/` or clicking the home logo
-  // is redirected straight to `/my-hrms` instead of seeing a "You cannot see Today" refusal.
-  const redirectToMyHrms = pathname === '/' && read && reach === 'module';
+  // An HRMS-only employee or HR Manager (no dashboard/ERP module) landing on `/` or clicking the home logo
+  // is redirected straight to `/hrms` (if they hold the `hrms` module) or `/my-hrms` (self-service).
+  const targetHome = entitled.modules.includes('hrms') ? '/hrms' : '/my-hrms';
+  const redirectToHrms = pathname === '/' && read && reach === 'module';
   useEffect(() => {
-    if (redirectToMyHrms) router.replace('/my-hrms');
-  }, [redirectToMyHrms, router]);
-  if (redirectToMyHrms) return null;
+    if (redirectToHrms) router.replace(targetHome);
+  }, [redirectToHrms, router, targetHome]);
+  if (redirectToHrms) return null;
   // a tenant's optional workflow switched off is the page's own answer (not found), so only module and action rule here
   if (rule !== undefined && (reach === 'module' || reach === 'action')) return <OutOfReach rule={rule} reason={reach} />;
   return children;

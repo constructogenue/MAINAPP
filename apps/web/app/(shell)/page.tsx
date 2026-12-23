@@ -70,7 +70,7 @@ export default async function TodayPage({
   if (me.kind === 'ok') {
     const mods = new Set(me.data.modules);
     const hasErpModule = ['projects', 'crm', 'purchase_orders', 'payments', 'client_billing', 'operations', 'vendors'].some((m) => mods.has(m));
-    if (!hasErpModule) redirect('/my-hrms');
+    if (!hasErpModule) redirect(mods.has('hrms') ? '/hrms' : '/my-hrms');
   }
   const client = await apiAsCaller();
   const tasksRead = load(client, API_ROUTES.listTasks, { query: { assignedTo: 'me', limit: '5' } });

@@ -50,6 +50,37 @@ export default async function RolesPage({
     <>
       {HEADER}
 
+      <div
+        className="card"
+        style={{
+          padding: '12px 16px',
+          marginBottom: 16,
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+          gap: 12,
+          fontSize: 13,
+        }}
+      >
+        <div>
+          <strong>Employee (HRMS Only)</strong>
+          <div className="muted" style={{ fontSize: 12 }}>
+            Assign <em>no role</em> in Settings → People. Opens only <code>/my-hrms</code> (own attendance, regularization, expenses, docs, salary slip, notices).
+          </div>
+        </div>
+        <div>
+          <strong>HR Manager (HRMS Workspace)</strong>
+          <div className="muted" style={{ fontSize: 12 }}>
+            Create a role with only <strong>HRMS &amp; Workforce</strong> checked. Opens <code>/hrms</code> with zero Projects, POs, or Sales access.
+          </div>
+        </div>
+        <div>
+          <strong>Full ERP + HRMS</strong>
+          <div className="muted" style={{ fontSize: 12 }}>
+            Check <strong>HRMS &amp; Workforce</strong> alongside ERP modules. Payroll/salary tabs also require <strong>Vendor payments + Approve payments</strong>.
+          </div>
+        </div>
+      </div>
+
       {adding ? (
         <Section bare title="Add a role" action={<Link className="btn sm" href="/settings/roles">Cancel</Link>}>
           <div className="card-b">
