@@ -84,9 +84,9 @@ describe('the route manifest', () => {
     }
   });
 
-  it('the routes with no module are sign-in, export, the operator’s and a person’s own — here, settings, preferences, and my-hrms', () => {
+  it('the four routes with no module are sign-in, export, the operator’s and a person’s own — here, only settings and preferences', () => {
     const none = ROUTES.filter((r) => r.module === null).map((r) => r.pattern);
-    for (const pattern of none) expect(pattern, pattern).toMatch(/^\/(settings|preferences|my-hrms)/);
+    for (const pattern of none) expect(pattern, pattern).toMatch(/^\/(settings|preferences)/);
   });
 });
 

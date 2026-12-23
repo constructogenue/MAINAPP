@@ -28,22 +28,8 @@ export interface SignInState {
   readonly error: string | null;
 }
 
-async function landingPathFor(token: string, fallback: string): Promise<string> {
-  if (fallback !== '/') return fallback;
-  try {
-    const res = await fetch(`${apiBaseUrl()}/api/v1/identity/me/entitlements`, {
-      headers: { authorization: `Bearer ${token}`, ...(await thisBrowser()) },
-      cache: 'no-store',
-    });
-    if (!res.ok) return fallback;
-    const ent = (await res.json()) as { modules?: string[] };
-    const mods = new Set(ent.modules ?? []);
-    const hasErp = ['projects', 'crm', 'purchase_orders', 'payments', 'client_billing', 'operations', 'vendors'].some((m) => mods.has(m));
-    if (hasErp) return '/';
-    return mods.has('hrms') ? '/hrms' : '/my-hrms';
-  } catch {
-    return fallback;
-  }
+async function landingPathFor(_token: string, fallback: string): Promise<string> {
+  return fallback;
 }
 
 export async function signInWithPassword(_previous: SignInState, form: FormData): Promise<SignInState> {

@@ -26,6 +26,7 @@ const HANDLERS: Readonly<Record<string, readonly string[]>> = {
     'favicon.ico/route.ts',
   ],
   admin: [],
+  hrms: ['api/erp/[...path]/route.ts'],
   'vendor-portal': [],
   'client-portal': ['(signed-in)/projects/[projectId]/billing/[invoiceId]/download/route.ts'],
 };

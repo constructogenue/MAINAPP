@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
-import { hrmsFetch } from '../hrms/types';
+import { hrmsFetch } from '../admin/types';
 
 type EssTab = 'attendance' | 'expenses' | 'documents' | 'salary' | 'notices';
 

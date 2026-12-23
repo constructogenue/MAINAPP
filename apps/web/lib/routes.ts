@@ -184,8 +184,6 @@ export const ROUTES: readonly RouteEntry[] = [
   R('/command-centre', 'Command Centre', 'Projects', 'firm', 'projects', null),
   R('/my-tasks', 'My Tasks', 'Site', 'firm', 'operations', null),
   R('/dpr', 'Schedule DPR', 'Site', 'firm', 'operations', null),
-  R('/my-hrms', 'My HRMS', 'Preferences', 'firm', null, null),
-  R('/hrms', 'HRMS & Workforce', 'Projects', 'firm', 'hrms', null),
   R('/money/bills/ocr', 'Invoice OCR', 'Money', 'firm', 'payments', null),
 
 ];

@@ -91,7 +91,6 @@ const section = (id: string, label: string, icon: IconName, pages: readonly NavL
 export const NAV_FIRM: readonly NavNode[] = [
   link('/', 'Today', { icon: 'home', pinned: true }),
   link('/approvals', 'Approvals', { icon: 'check-sq', pinned: true, count: 'approvals', say: 'waiting on you' }),
-  link('/my-hrms', 'My HRMS', { icon: 'users', pinned: true }),
   { kind: 'sep' },
   section('sales', 'Sales', 'sales', [
     link('/crm/board', 'Pipeline'),
@@ -123,8 +122,6 @@ export const NAV_FIRM: readonly NavNode[] = [
     link('/money/tds', 'Tax deducted'),
   ]),
   link('/reports', 'Reports', { icon: 'chart' }),
-  { kind: 'sep' },
-  link('/hrms', 'HRMS & Workforce', { icon: 'users' }),
 ];
 
 /** A project's lifecycle. `[projectId]` is filled in by `navFor`. */

@@ -481,7 +481,7 @@ export function DirectorySection({ employees, departments, shifts, onRefresh, on
           </div>
           <div className="hrms-inline-actions">
             <span className="erp-sub" style={{ margin: 0, fontSize: 12 }}>
-              Invites from HRMS are <strong>HRMS-only</strong>. Grant ERP access from <a href="/settings/people">Settings → People</a>.
+              Invites from HRMS are <strong>HRMS-only</strong>. Grant ERP access from Construct-O-Genie Settings → People.
             </span>
             <a href="/settings/people" className="erp-btn erp-btn-sm">Manage Access</a>
             <button type="button" className="erp-btn erp-btn-primary erp-btn-sm" onClick={startNew}>

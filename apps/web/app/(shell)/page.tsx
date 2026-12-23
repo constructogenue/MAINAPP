@@ -1,7 +1,6 @@
 import { myEntitlements } from '../../lib/may-export';
 import { type ReactNode } from 'react';
 import Link from 'next/link';
-import { redirect } from 'next/navigation';
 import {
   API_ROUTES,
   type MoneyByMonthResponse,
@@ -66,20 +65,15 @@ export default async function TodayPage({
 }): Promise<ReactNode> {
   const params = await searchParams;
   const period: MoneyPeriod = params['period'] === 'q' ? 'q' : 'fy';
-  const me = await myEntitlements();
-  if (me.kind === 'ok') {
-    const mods = new Set(me.data.modules);
-    const hasErpModule = ['projects', 'crm', 'purchase_orders', 'payments', 'client_billing', 'operations', 'vendors'].some((m) => mods.has(m));
-    if (!hasErpModule) redirect(mods.has('hrms') ? '/hrms' : '/my-hrms');
-  }
   const client = await apiAsCaller();
   const tasksRead = load(client, API_ROUTES.listTasks, { query: { assignedTo: 'me', limit: '5' } });
-  const [named, hero, receivables, payables, money, rollup, tasks, setup, prList, blocked] =
+  const [named, hero, me, receivables, payables, money, rollup, tasks, setup, prList, blocked] =
     await Promise.all([
       tasksRead.then((result) => namesFor(client, result.kind === 'ok'
         ? result.data.items.filter((task) => task.entityName === '').map((task) => task.assignedTo)
         : [])),
       load(client, API_ROUTES.todayHero, {}),
+      myEntitlements(),
       load(client, API_ROUTES.receivablesAgeing, {}),
       load(client, API_ROUTES.payablesAgeing, {}),
       load(client, API_ROUTES.moneyByMonth, { query: { period } }),
